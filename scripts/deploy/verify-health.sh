@@ -2,6 +2,7 @@
 set -euo pipefail
 
 readonly expected_revision="${1:-}"
+readonly mode="${2:-internal}"
 readonly attempts="${HEALTH_CHECK_ATTEMPTS:-30}"
 readonly interval_seconds="${HEALTH_CHECK_INTERVAL_SECONDS:-10}"
 
@@ -18,7 +19,22 @@ if [[ ! "$interval_seconds" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
-for command_name in docker jq; do
+case "$mode" in
+  internal)
+    probe=(docker compose --env-file .env -f docker-compose.portainer.yml exec -T app
+      wget -T 10 -qO- http://127.0.0.1:3000/api/health)
+    ;;
+  public)
+    probe=(curl --fail --silent --show-error --max-time 8 --proto '=https'
+      https://casn.pl/api/health)
+    ;;
+  *)
+    echo 'Health check mode must be internal or public.' >&2
+    exit 1
+    ;;
+esac
+
+for command_name in "${probe[0]}" jq; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Required health check command is unavailable: $command_name" >&2
     exit 1
@@ -30,18 +46,18 @@ trap 'rm -f "$response_file"' EXIT
 
 for attempt in $(seq 1 "$attempts"); do
   : > "$response_file"
-  if docker compose \
-    --env-file .env \
-    -f docker-compose.portainer.yml \
-    exec -T app \
-    wget -T 10 -qO- http://127.0.0.1:3000/api/health > "$response_file" \
+  if "${probe[@]}" > "$response_file" \
     && jq -e --arg revision "$expected_revision" '
       type == "object"
       and .status == "ready"
       and .database == "connected"
       and .revision == $revision
     ' "$response_file" >/dev/null; then
-    echo 'Health check passed for the expected revision.'
+    if [[ "$mode" == 'public' ]]; then
+      echo "Public production is ready at $expected_revision."
+    else
+      echo 'Health check passed for the expected revision.'
+    fi
     exit 0
   fi
 

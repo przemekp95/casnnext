@@ -33,7 +33,6 @@ awk '
 health_check_block="$policy_tmp_dir/health-check-block.yml"
 awk '
   /- name: Health check/ { in_health=1 }
-  /- name: Verify public production revision/ { in_health=0 }
   in_health { print }
 ' "$DEPLOY_ACTION" >"$health_check_block"
 
@@ -72,7 +71,7 @@ if rg -n "ghcr\\.io/[^[:space:]\"']+:(main|dev|latest)([^[:alnum:]_-]|$)" "$DEPL
 fi
 
 if rg -n 'HEALTH_CHECK_URL' "$DEPLOY_WORKFLOW" "$DEPLOY_ACTION" "$REMOTE_DEPLOY"; then
-  echo 'Deployment must use the internal exact-revision health verifier without a public health URL.' >&2
+  echo 'Deployment must use the fixed exact-revision health verifier.' >&2
   exit 1
 fi
 
@@ -107,8 +106,10 @@ done
 
 for required_health_source in \
   "if: \${{ env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != '' }}" \
-  'envs: APP_REVISION' \
-  'scripts/deploy/verify-health.sh "$APP_REVISION"'; do
+  'envs: APP_REVISION,DEPLOY_PATH,RELEASE_ENVIRONMENT' \
+  'scripts/deploy/verify-health.sh "$APP_REVISION"' \
+  'if [ "$RELEASE_ENVIRONMENT" = production ]; then' \
+  'scripts/deploy/verify-health.sh "$APP_REVISION" public'; do
   if ! rg -Fq "$required_health_source" "$health_check_block"; then
     echo "Deployment workflow is missing internal health-gate control: $required_health_source" >&2
     exit 1
@@ -131,7 +132,7 @@ assert.deepEqual(promote.needs, ['quality', 'build-and-push']);
 assert.equal(promote.environment, 'production');
 assert.equal(promote.env.APP_REVISION, '${{ github.sha }}');
 assert.equal(promote.env.EXPECTED_APP_REVISION, '${{ github.sha }}');
-for (const required of ['quality', 'test', 'coverage', 'directus-smoke']) {
+for (const required of ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip']) {
   assert.ok(images.needs.includes(required));
 }
 for (const image of ['app', 'nginx']) {
@@ -143,7 +144,8 @@ for (const image of ['app', 'nginx']) {
 assert.equal(promote.steps.at(-1).uses, './.github/actions/deploy-release');
 assert.equal(action.runs.using, 'composite');
 assert.ok(action.runs.steps.every(step => !step.run || step.shell === 'bash'));
-assert.ok(action.runs.steps.some(step => step.name === 'Verify public production revision'));
+const health = action.runs.steps.find(step => step.name === 'Health check');
+assert.equal(health.uses, 'appleboy/ssh-action@v1.0.3');
 NODE
 
 node "$DEPLOY_MIGRATION_POLICY_TEST"

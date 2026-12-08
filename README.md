@@ -173,7 +173,7 @@ The snapshot tooling continues to use the export array without query parameters.
 `.github/workflows/docker.yml` runs application checks and the Directus smoke,
 then publishes app and Nginx images for qualifying pushes. On a successful
 push to `main`, CI passes both digests and the exact Git revision to the
-production job, which shares the release action with the manual workflow. Coverage and runtime tests
+production job, which shares the release action with the manual workflow. Coverage, snapshot recovery and runtime tests
 run in parallel after the quality preflight. The manual workflow
 (`workflow_dispatch`) still runs its own checks and accepts explicit image
 digests and an exact revision for staging or recovery.
