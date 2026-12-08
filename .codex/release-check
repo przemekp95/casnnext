@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly repository=przemekp95/casnnext
+readonly branch=main
+
+fail() {
+  printf 'Release check: %s\n' "$*" >&2
+  exit 1
+}
+
+main_revision() {
+  gh api "repos/$repository/branches/$branch" --jq .commit.sha
+}
+
+revision=$(main_revision)
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail 'GitHub did not return a valid main revision.'
+runs=$(gh run list --repo "$repository" --workflow docker.yml --event push \
+  --branch "$branch" --commit "$revision" --limit 1 \
+  --json databaseId,headSha,status,conclusion,url)
+run_id=$(jq -er --arg revision "$revision" '
+  .[0] | select(.headSha == $revision and .status == "completed" and .conclusion == "success")
+  | .databaseId
+' <<< "$runs") || fail "No successful completed CI/CD run for $revision."
+run_url=$(jq -er '.[0].url' <<< "$runs")
+
+jobs=$(gh run view "$run_id" --repo "$repository" --json jobs)
+deployment=$(jq -er '
+  [.jobs[] | select((.name == "deploy-production" or .name == "deploy-promoted")
+    and .status == "completed" and .conclusion == "success")]
+  | if length == 1 then .[0].name else empty end
+' <<< "$jobs") || fail "No unique successful production job in $run_url."
+
+HEALTH_CHECK_ATTEMPTS=1 bash scripts/deploy/verify-health.sh "$revision" public
+current_revision=$(main_revision)
+[[ "$current_revision" == "$revision" ]] || fail 'main advanced during verification. Run the check again.'
+printf 'Production deployment %s confirmed for %s\n%s\n' "$deployment" "$revision" "$run_url"

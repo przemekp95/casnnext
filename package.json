@@ -12,6 +12,8 @@
     "prebuild": "bash scripts/check-posts.sh",
     "postbuild": "node scripts/prepare-tmp.mjs",
     "start": "node server.cjs",
+    "check:quick": "./.codex/check quick",
+    "check:changed": "./.codex/check changed",
     "lint": "eslint . --ext .ts,.tsx,.js,.jsx,.cjs,.mjs,.mts,.cts --max-warnings 0",
     "lint:fix": "eslint . --ext .ts,.tsx,.js,.jsx,.cjs --fix --max-warnings 0",
     "quality:policy": "bash scripts/ci/quality-debt-policy.sh",
