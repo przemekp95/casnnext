@@ -224,15 +224,33 @@ NODE
   fi
 }
 
+# Permit this exact pinned bootstrap in addition to the Ubuntu package install.
+readonly RIPGREP_BOOTSTRAP="$(cat <<'RIPGREP'
+if ! command -v rg >/dev/null; then
+  tool_dir="$(mktemp -d "$RUNNER_TEMP/ripgrep.XXXXXX")"
+  archive="$tool_dir/ripgrep.tar.gz"
+  if curl --proto '=https' --retry 2 --max-time 25 -fsSLo "$archive" \
+    https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz; then
+    printf '%s  %s\n' '1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599' "$archive" | sha256sum --check
+    tar -xzf "$archive" --directory "$tool_dir" --strip-components=1 ripgrep-15.1.0-x86_64-unknown-linux-musl/rg
+    "$tool_dir/rg" --version
+    printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
+  else
+    sudo apt-get update && sudo apt-get install --yes ripgrep
+  fi
+fi
+RIPGREP
+)"
+
 check_publish_deploy_dependencies() {
   local workflow="$1"
 
-  if ! node - "$root" "$root/$workflow" <<'NODE'
+  if ! node - "$root" "$root/$workflow" "$RIPGREP_BOOTSTRAP" <<'NODE'
 const fs = require('fs');
 const { createRequire } = require('module');
 const path = require('path');
 
-const [rootArgument, workflowFile] = process.argv.slice(2);
+const [rootArgument, workflowFile, ripgrepBootstrap] = process.argv.slice(2);
 const root = path.resolve(rootArgument);
 const requireFromRoot = createRequire(path.join(root, 'package.json'));
 const YAML = requireFromRoot('yaml');
@@ -260,10 +278,8 @@ const isExactSetupNodeStep = (step) => hasExactKeys(step, ['name', 'uses', 'with
   && step.with.cache === 'npm' && step.with['node-version'] === '22';
 const isExactRunStep = (step, command) => hasExactKeys(step, ['name', 'run']) && hasStepName(step)
   && step.run === command;
-const isExactRipgrepStep = (step) => isExactRunStep(
-  step,
-  'sudo apt-get update && sudo apt-get install --yes ripgrep',
-);
+const isExactRipgrepStep = (step) => isExactRunStep(step, ripgrepBootstrap)
+  || isExactRunStep(step, 'sudo apt-get update && sudo apt-get install --yes ripgrep');
 const isExactWorkflowGateJob = (job) => isPlainObject(job)
   && Object.keys(job).every((key) => ['env', 'permissions', 'runs-on', 'steps'].includes(key))
   && job['runs-on'] === 'ubuntu-latest' && hasReadOnlyContentsPermission(job.permissions)
@@ -352,12 +368,12 @@ check_workflow() {
   local document_kind="$2"
   [[ -f "$root/$workflow" ]] || fail 'workflow-must-run-quality'
 
-  if ! node - "$root" "$root/$workflow" "$document_kind" <<'NODE'
+  if ! node - "$root" "$root/$workflow" "$document_kind" "$RIPGREP_BOOTSTRAP" <<'NODE'
 const fs = require('fs');
 const { createRequire } = require('module');
 const path = require('path');
 
-const [rootArgument, workflowFile, documentKind] = process.argv.slice(2);
+const [rootArgument, workflowFile, documentKind, ripgrepBootstrap] = process.argv.slice(2);
 const root = path.resolve(rootArgument);
 const requireFromRoot = createRequire(path.join(root, 'package.json'));
 const YAML = requireFromRoot('yaml');
@@ -395,10 +411,8 @@ const isExactSetupNodeStep = (step) => hasExactKeys(step, ['name', 'uses', 'with
   && step.with.cache === 'npm' && step.with['node-version'] === '22';
 const isExactRunStep = (step, command) => hasExactKeys(step, ['name', 'run']) && hasStepName(step)
   && step.run === command;
-const isExactRipgrepStep = (step) => isExactRunStep(
-  step,
-  'sudo apt-get update && sudo apt-get install --yes ripgrep',
-);
+const isExactRipgrepStep = (step) => isExactRunStep(step, ripgrepBootstrap)
+  || isExactRunStep(step, 'sudo apt-get update && sudo apt-get install --yes ripgrep');
 const isExactWorkflowGateJob = (job) => {
   if (!isPlainObject(job) || !Object.keys(job).every((key) => ['env', 'permissions', 'runs-on', 'steps'].includes(key))
     || job['runs-on'] !== 'ubuntu-latest' || !hasReadOnlyContentsPermission(job.permissions)
