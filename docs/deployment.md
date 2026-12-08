@@ -66,15 +66,16 @@ container. It accepts only JSON reporting `status=ready`,
 `database=connected`, and a `revision` exactly equal to the release being
 started; transport success alone is insufficient.
 
-After the remote deployment returns successfully, the workflow runs the same
-internal exact-revision gate again as a separate, intentionally redundant item
-of evidence. Public runtime acceptance remains independent and must probe
-`https://casn.pl/api/health` separately. A Cloudflare Managed Challenge can
-answer that edge request with HTTP 403 even when the container is healthy, so
-the public endpoint is unsuitable as the workflow-success gate. Successful SSH,
-the candidate/rollback internal gate, the later workflow internal gate, and
-public runtime acceptance remain distinct claims. This checked-in contract does
-not establish that production was accessed or deployed.
+After the remote deployment returns successfully, the workflow checks the
+same readiness fields and exact revision through the production Nginx
+container. That request exercises the proxy route into Next.js and MySQL.
+
+From a client that can reach the public site, run
+`scripts/deploy/verify-health.sh <expected-revision> public` against
+`https://casn.pl/api/health`. Cloudflare can answer edge requests from both
+GitHub runners and the deploy host with HTTP 403 while the deployed site is
+healthy. Public runtime acceptance is recorded separately from workflow
+success.
 
 ## Runtime contract
 

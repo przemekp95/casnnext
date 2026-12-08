@@ -106,12 +106,10 @@ done
 
 for required_health_source in \
   "if: \${{ env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != '' }}" \
-  'envs: APP_REVISION,DEPLOY_PATH,RELEASE_ENVIRONMENT' \
-  'scripts/deploy/verify-health.sh "$APP_REVISION"' \
-  'if [ "$RELEASE_ENVIRONMENT" = production ]; then' \
-  'scripts/deploy/verify-health.sh "$APP_REVISION" public'; do
+  'envs: APP_REVISION,DEPLOY_PATH' \
+  'scripts/deploy/verify-health.sh "$APP_REVISION" proxy'; do
   if ! rg -Fq "$required_health_source" "$health_check_block"; then
-    echo "Deployment workflow is missing internal health-gate control: $required_health_source" >&2
+    echo "Deployment workflow is missing origin health-gate control: $required_health_source" >&2
     exit 1
   fi
 done

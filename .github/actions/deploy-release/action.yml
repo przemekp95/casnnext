@@ -133,12 +133,9 @@ runs:
         username: ${{ env.DEPLOY_USER }}
         key: ${{ inputs.deploy_key }}
         port: ${{ env.DEPLOY_PORT || 22 }}
-        envs: APP_REVISION,DEPLOY_PATH,RELEASE_ENVIRONMENT
+        envs: APP_REVISION,DEPLOY_PATH
         script: |
           set -eu
           cd "$DEPLOY_PATH"
-          scripts/deploy/verify-health.sh "$APP_REVISION"
-          if [ "$RELEASE_ENVIRONMENT" = production ]; then
-            HEALTH_CHECK_ATTEMPTS=5 HEALTH_CHECK_INTERVAL_SECONDS=2 \
-              scripts/deploy/verify-health.sh "$APP_REVISION" public
-          fi
+          HEALTH_CHECK_ATTEMPTS=5 HEALTH_CHECK_INTERVAL_SECONDS=2 \
+            scripts/deploy/verify-health.sh "$APP_REVISION" proxy

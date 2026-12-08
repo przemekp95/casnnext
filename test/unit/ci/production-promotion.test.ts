@@ -41,6 +41,6 @@ describe('production promotion', () => {
     const action = loadYaml('.github/actions/deploy-release/action.yml');
     const health = action.runs.steps.find((step: {name: string}) => step.name === 'Health check');
     expect(health.uses).toBe('appleboy/ssh-action@v1.0.3');
-    expect(health.with.script).toContain('verify-health.sh "$APP_REVISION" public');
+    expect(health.with.script).toContain('verify-health.sh "$APP_REVISION" proxy');
   });
 });
