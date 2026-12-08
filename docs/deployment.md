@@ -77,6 +77,21 @@ GitHub runners and the deploy host with HTTP 403 while the deployed site is
 healthy. Public runtime acceptance is recorded separately from workflow
 success.
 
+## Promotion from pull request to main
+
+A same-repository PR targeting `main` publishes candidate images under
+run-and-attempt scoped tags and retains their digests as build evidence.
+Image builds run alongside the integration checks. PR jobs use the scoped
+GitHub token and have no production environment or SSH credentials.
+
+On a single merged PR, the push workflow matches the successful PR workflow
+and all of its release checks against the merged PR, the previous main
+revision and the exact Git tree. It publishes the tested layers under the
+merged commit's OCI revision label, checks that the filesystem layers match,
+and deploys by the published digests. Missing or unmatched evidence, foreign
+forks and batched pushes use the full main pipeline. Production probes and
+rollback stay on the shared deploy path.
+
 ## Runtime contract
 
 The production-oriented Compose file is `docker-compose.portainer.yml`.

@@ -124,19 +124,34 @@ const action = parse(fs.readFileSync(process.argv[3], 'utf8'));
 const jobs = workflow.jobs;
 const promote = jobs['deploy-production'];
 const images = jobs['build-and-push'];
+const promoted = jobs['deploy-promoted'];
+const promotion = jobs['promote-pr-images'];
 
 assert.equal(promote.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
 assert.deepEqual(promote.needs, ['quality', 'build-and-push']);
 assert.equal(promote.environment, 'production');
+assert.equal(promoted.if, promote.if);
+assert.equal(promoted.environment, promote.environment);
+assert.deepEqual(promoted.needs, ['quality', 'promote-pr-images']);
+assert.deepEqual(promotion.needs, ['quality', 'release-candidate']);
+assert.equal(promotion.if, "github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-candidate.outputs.run != ''");
+assert.equal(promoted.steps.at(-1).uses, promote.steps.at(-1).uses);
+assert.equal(promoted.env.APP_REVISION, promote.env.APP_REVISION);
+assert.equal(promoted.env.EXPECTED_APP_REVISION, promote.env.EXPECTED_APP_REVISION);
 assert.equal(promote.env.APP_REVISION, '${{ github.sha }}');
 assert.equal(promote.env.EXPECTED_APP_REVISION, '${{ github.sha }}');
 for (const required of ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip']) {
   assert.ok(images.needs.includes(required));
+  if (required !== 'quality') {
+    assert.ok(jobs[required].needs.includes('release-candidate'));
+    assert.equal(jobs[required].if, "needs.release-candidate.outputs.run == ''");
+  }
 }
 for (const image of ['app', 'nginx']) {
   assert.equal(images.outputs[image + '_digest'], '${{ steps.' + image + '-main.outputs.digest }}');
   const step = images.steps.find(({ id }) => id === image + '-main');
   assert.equal(step.with.push, true);
+  assert.ok(promoted.env[image.toUpperCase() + '_IMAGE'].endsWith('@${{ needs.promote-pr-images.outputs.' + image + '_digest }}'));
   assert.ok(promote.env[image.toUpperCase() + '_IMAGE'].endsWith('@${{ needs.build-and-push.outputs.' + image + '_digest }}'));
 }
 assert.equal(promote.steps.at(-1).uses, './.github/actions/deploy-release');
