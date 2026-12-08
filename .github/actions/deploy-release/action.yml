@@ -11,6 +11,7 @@ runs:
   using: composite
   steps:
     - name: Log in to Container Registry
+      if: ${{ env.DEPLOY_STRATEGY != 'rolling' || env.DEPLOY_HOST == '' }}
       uses: docker/login-action@v3
       with:
         registry: ${{ env.REGISTRY }}
@@ -37,6 +38,10 @@ runs:
           exit 1
         fi
 
+        if [[ "${DEPLOY_STRATEGY:-compose}" == rolling && -n "${DEPLOY_HOST:-}" ]]; then
+          echo 'The production host checks both digest-pinned images and exact OCI revisions before switching traffic.'
+          exit 0
+        fi
         docker pull "$APP_IMAGE" & app_pull=$!
         docker pull "$NGINX_IMAGE" & nginx_pull=$!
         pull_status=0

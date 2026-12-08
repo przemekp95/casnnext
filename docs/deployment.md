@@ -97,7 +97,7 @@ It also retains the preceding release's hashed Next.js assets to serve pages
 opened before the switch.
 
 On first adoption the existing Directus callback name `app:3000` moves to a
-private Docker network shared with Nginx. The deploy checks that this route
+private relay on the existing Docker bridge. The deploy checks that this route
 reaches the exact application revision. The first legacy app stops after the
 old proxy workers drain. Later releases keep the previous slot available and
 reuse it on the next deployment. An unsuccessful cutover restores the previous
