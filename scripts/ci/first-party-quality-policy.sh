@@ -513,6 +513,12 @@ while IFS= read -r -d '' workflow; do
   workflow_name="${relative_workflow#.github/workflows/}"
   [[ "$workflow_name" == */* ]] && continue
   case "$workflow_name" in
+    pr-main-timing.yml)
+      # Read-only reporting runs after CI/CD completes and cannot publish or deploy.
+      [[ "$(sha256sum "$root/$relative_workflow" | cut -d ' ' -f 1)" == 'd0a940a592ef83261b4419769a0a5d2dfcc6547f3601c73d692d111a6e60a27e' ]] \
+        || fail 'ungated-workflow-exception'
+      continue
+      ;;
     mysql-service.yml)
       [[ "$(sha256sum "$root/$relative_workflow" | cut -d ' ' -f 1)" == '721e6255653e2261697b55a345996d1117695b7facf62cbdc2baa8bb3acb7412' ]] \
         || fail 'ungated-workflow-exception'

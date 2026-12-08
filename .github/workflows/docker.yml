@@ -16,9 +16,6 @@ env:
   COVERAGE_EXCELLENT_LINES: '80'
 
 jobs:
-  impact:
-    uses: ./.github/workflows/ci-impact.yml
-
   quality:
     runs-on: ubuntu-latest
     permissions:
@@ -32,15 +29,6 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version: '1.25.x'
-          cache: false
-      - name: Verify workflows and ADR structure
-        run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
-          PATH="$(go env GOPATH)/bin:$PATH" ./.codex/check-pipeline
 
       - name: Install ripgrep
         run: |-
@@ -72,6 +60,31 @@ jobs:
 
       - name: Enforce quality debt policy
         run: npm run quality:policy
+
+  impact:
+    needs: [quality]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Verify workflows and ADR structure
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          PATH="$(go env GOPATH)/bin:$PATH" ./.codex/check-pipeline
+
+      - id: plan
+        uses: ./.github/actions/classify-impact
 
   release-candidate:
     needs: [quality]
