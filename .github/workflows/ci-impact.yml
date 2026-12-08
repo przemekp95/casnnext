@@ -1,0 +1,34 @@
+name: Classify pipeline impact
+on:
+  workflow_call:
+    outputs:
+      playwright:
+        description: Run additional browser tests.
+        value: ${{ jobs.plan.outputs.playwright }}
+      integration:
+        description: Run additional integration tests.
+        value: ${{ jobs.plan.outputs.integration }}
+      backup:
+        description: Rehearse database restore.
+        value: ${{ jobs.plan.outputs.backup }}
+      images:
+        description: JSON array of images to build and smoke-test.
+        value: ${{ jobs.plan.outputs.images }}
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      playwright: ${{ steps.plan.outputs.playwright }}
+      integration: ${{ steps.plan.outputs.integration }}
+      backup: ${{ steps.plan.outputs.backup }}
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        uses: ./.github/actions/classify-impact

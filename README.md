@@ -186,3 +186,9 @@ then confirms the same revision through the public readiness endpoint.
 A GitHub Release is not deployment evidence. See
 [docs/docker-ghcr.md](docs/docker-ghcr.md) and
 [docs/deployment-reconciliation.md](docs/deployment-reconciliation.md).
+
+### PR impact and delivery timing
+
+The shared impact plan distinguishes app, CMS and database changes from the Nginx image. Candidate manifests continue to require both digests before production promotion. The plan selects a standalone Nginx readiness probe when that image is affected. Existing integration, snapshot recovery and dependency audit checks remain in the release pipeline.
+
+Install actionlint to run the local policy gate. The timing report follows the main CI/CD run through the production job and its deployed revision verification.
