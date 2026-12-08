@@ -514,7 +514,6 @@ jobs:
       contents: read
       packages: read
     env:
-      RELEASE_ENVIRONMENT: production
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
       DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || 22 }}

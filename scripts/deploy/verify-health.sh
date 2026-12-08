@@ -24,12 +24,16 @@ case "$mode" in
     probe=(docker compose --env-file .env -f docker-compose.portainer.yml exec -T app
       wget -T 10 -qO- http://127.0.0.1:3000/api/health)
     ;;
+  proxy)
+    probe=(docker compose --env-file .env -f docker-compose.portainer.yml exec -T nginx
+      wget -T 10 -qO- http://127.0.0.1:8080/api/health)
+    ;;
   public)
     probe=(curl --fail --silent --show-error --max-time 8 --proto '=https'
       https://casn.pl/api/health)
     ;;
   *)
-    echo 'Health check mode must be internal or public.' >&2
+    echo 'Health check mode must be internal, proxy or public.' >&2
     exit 1
     ;;
 esac
@@ -55,6 +59,8 @@ for attempt in $(seq 1 "$attempts"); do
     ' "$response_file" >/dev/null; then
     if [[ "$mode" == 'public' ]]; then
       echo "Public production is ready at $expected_revision."
+    elif [[ "$mode" == 'proxy' ]]; then
+      echo "Origin proxy health check passed for $expected_revision."
     else
       echo 'Health check passed for the expected revision.'
     fi
