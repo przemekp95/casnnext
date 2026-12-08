@@ -86,6 +86,19 @@ export const AppDataSource = getDataSource();
 
 export const isDatabaseConfigured = () => hasDatabaseConfig;
 
+let initializing: Promise<DataSource> | undefined;
+
+export async function getInitializedDataSource(dataSource = getDataSource()): Promise<DataSource> {
+  if (!dataSource) throw new Error("Database not configured");
+  if (initializing) return initializing;
+  if (dataSource.isInitialized) return dataSource;
+
+  initializing = dataSource.initialize().then(() => dataSource).finally(() => {
+    initializing = undefined;
+  });
+  return initializing;
+}
+
 export const query = async (sql: string, params?: unknown[]): Promise<unknown[]> => {
   if (process.env.NODE_ENV !== "test") {
     throw new Error("query() is only available in test environment");
