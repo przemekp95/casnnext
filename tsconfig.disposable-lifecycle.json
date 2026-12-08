@@ -15,6 +15,6 @@
   "include": [
     "scripts/ci/disposable-lifecycle/**/*.ts",
     "test/unit/ci/disposable-lifecycle/**/*.ts",
-    "test/integration/ci/disposable-lifecycle.test.ts"
+    "test/integration/ci/disposable-lifecycle-*.ts"
   ]
 }

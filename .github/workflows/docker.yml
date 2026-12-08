@@ -109,14 +109,8 @@ jobs:
           RUN_DB_MIGRATIONS: "1"
           DB_MIGRATION_CONFIRM: RUN_CASN_MIGRATIONS
 
-      - name: Type check
-        run: npm run type-check
-
-      - name: Check posts
-        run: npm run check:posts
-
-      - name: Check CMS MDX media paths
-        run: npm run check:cms-mdx-media
+      - name: Verify types, content, and deployment configuration
+        run: ./.codex/verify --content
 
       - name: Enforce dependency audit policy
         run: npm run audit:policy
