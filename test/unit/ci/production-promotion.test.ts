@@ -26,7 +26,7 @@ describe('production promotion', () => {
   it('runs the snapshot round trip off the coverage path', () => {
     const { jobs } = loadYaml('.github/workflows/docker.yml');
     const snapshotTest = 'test/integration/snapshot/roundtrip.test.ts';
-    expect(jobs['snapshot-roundtrip'].needs).toEqual(['quality']);
+    expect(jobs['snapshot-roundtrip'].needs).toEqual(['quality', 'release-candidate']);
     expect(jobs['snapshot-roundtrip'].steps.some((step: {run?: string}) =>
       step.run?.includes('--runTestsByPath ' + snapshotTest))).toBe(true);
     expect(jobs.coverage.steps.some((step: {run?: string}) =>

@@ -48,8 +48,121 @@ jobs:
       - name: Enforce quality debt policy
         run: npm run quality:policy
 
-  coverage:
+  release-candidate:
     needs: [quality]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      run: ${{ steps.candidate.outputs.run }}
+      checkout: ${{ steps.candidate.outputs.checkout }}
+      app: ${{ steps.candidate.outputs.app }}
+      nginx: ${{ steps.candidate.outputs.nginx }}
+    steps:
+      - name: Checkout the merged revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Match PR evidence to main
+        id: candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if ! bash scripts/ci/find-pr-release-candidate.sh; then
+            echo 'Candidate evidence is unavailable. Running the full main pipeline.'
+          fi
+
+  pr-images:
+    needs: [quality]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout PR merge revision
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Record PR merge tree
+        id: tree
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to the candidate image registry
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build candidate app
+        id: app-pr
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main' }}
+          tags: ghcr.io/${{ github.repository }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.casn.git-tree=${{ steps.tree.outputs.tree }}
+
+      - name: Build candidate Nginx
+        id: nginx-pr
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile.nginx
+          push: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main' }}
+          tags: ghcr.io/${{ github.repository_owner }}/casn-nginx:candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.casn.git-tree=${{ steps.tree.outputs.tree }}
+
+      - name: Record candidate digest manifest
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          TESTED_BASE: ${{ steps.tree.outputs.base }}
+          TESTED_TREE: ${{ steps.tree.outputs.tree }}
+          APP_DIGEST: ${{ steps.app-pr.outputs.digest }}
+          NGINX_DIGEST: ${{ steps.nginx-pr.outputs.digest }}
+        run: |
+          jq -n '$ENV | {run:.GITHUB_RUN_ID,attempt:.GITHUB_RUN_ATTEMPT,pr:.PR_NUMBER,head:.PR_HEAD,base:.TESTED_BASE,tree:.TESTED_TREE,checkout:.GITHUB_SHA,app:.APP_DIGEST,nginx:.NGINX_DIGEST}' \
+            > "$RUNNER_TEMP/release.json"
+
+      - name: Retain candidate manifest
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: casn-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release.json
+          if-no-files-found: error
+          retention-days: 7
+
+  coverage:
+    needs: [quality, release-candidate]
+    if: needs.release-candidate.outputs.run == ''
     runs-on: ubuntu-latest
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -191,7 +304,8 @@ jobs:
             });
 
   snapshot-roundtrip:
-    needs: [quality]
+    needs: [quality, release-candidate]
+    if: needs.release-candidate.outputs.run == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -221,7 +335,8 @@ jobs:
         run: npm run test:ci -- --runTestsByPath test/integration/snapshot/roundtrip.test.ts
 
   test:
-    needs: [quality]
+    needs: [quality, release-candidate]
+    if: needs.release-candidate.outputs.run == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -340,7 +455,8 @@ jobs:
           retention-days: 30
 
   directus-smoke:
-    needs: [quality]
+    needs: [quality, release-candidate]
+    if: needs.release-candidate.outputs.run == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -365,7 +481,7 @@ jobs:
 
   build-and-push:
     runs-on: ubuntu-latest
-    needs: [quality, test, coverage, directus-smoke, snapshot-roundtrip]
+    needs: [quality, test, coverage, directus-smoke, snapshot-roundtrip, pr-images]
     outputs:
       app_digest: ${{ steps.app-main.outputs.digest }}
       nginx_digest: ${{ steps.nginx-main.outputs.digest }}
@@ -373,14 +489,14 @@ jobs:
       contents: read
       packages: write
     env:
-      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+      GHCR_TOKEN: ${{ github.event_name != 'pull_request' && secrets.GHCR_TOKEN || '' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Log in to Container Registry (PAT)
-        if: env.GHCR_TOKEN != ''
+        if: github.event_name != 'pull_request' && env.GHCR_TOKEN != ''
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -388,7 +504,7 @@ jobs:
           password: ${{ env.GHCR_TOKEN }}
 
       - name: Log in to Container Registry (GITHUB_TOKEN fallback)
-        if: env.GHCR_TOKEN == ''
+        if: github.event_name != 'pull_request' && env.GHCR_TOKEN == ''
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -441,24 +557,6 @@ jobs:
             type=raw,value=dev
             type=ref,event=branch
 
-      - name: Build app Docker image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./Dockerfile
-          push: false
-          tags: pr-${{ github.event.number }}-app
-
-      - name: Build nginx Docker image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./Dockerfile.nginx
-          push: false
-          tags: pr-${{ github.event.number }}-nginx
-
       - name: Build and push app Docker image (main/tag)
         id: app-main
         if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
@@ -502,6 +600,37 @@ jobs:
           labels: ${{ steps.meta-nginx-dev.outputs.labels }}
 
 
+  promote-pr-images:
+    needs: [quality, release-candidate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-candidate.outputs.run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app_digest: ${{ steps.publish.outputs.app_digest }}
+      nginx_digest: ${{ steps.publish.outputs.nginx_digest }}
+    steps:
+      - name: Checkout main revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Log in to the release registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote exact tested layers
+        id: publish
+        env:
+          TESTED_CHECKOUT: ${{ needs.release-candidate.outputs.checkout }}
+          APP_DIGEST: ${{ needs.release-candidate.outputs.app }}
+          NGINX_DIGEST: ${{ needs.release-candidate.outputs.nginx }}
+        run: bash scripts/ci/promote-pr-images.sh
+
   deploy-production:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, build-and-push]
@@ -520,6 +649,39 @@ jobs:
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/casn' }}
       APP_IMAGE: ghcr.io/${{ github.repository }}@${{ needs.build-and-push.outputs.app_digest }}
       NGINX_IMAGE: ghcr.io/${{ github.repository_owner }}/casn-nginx@${{ needs.build-and-push.outputs.nginx_digest }}
+      APP_REVISION: ${{ github.sha }}
+      EXPECTED_APP_REVISION: ${{ github.sha }}
+      GHCR_USERNAME: ${{ github.repository_owner }}
+      DEPLOY_OPERATION: deploy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy and verify immutable release
+        uses: ./.github/actions/deploy-release
+        with:
+          registry_password: ${{ secrets.GITHUB_TOKEN }}
+          deploy_key: ${{ secrets.DEPLOY_KEY }}
+          ghcr_token: ${{ secrets.GHCR_TOKEN }}
+
+  deploy-promoted:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, promote-pr-images]
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: casn-deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || 22 }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/casn' }}
+      APP_IMAGE: ghcr.io/${{ github.repository }}@${{ needs.promote-pr-images.outputs.app_digest }}
+      NGINX_IMAGE: ghcr.io/${{ github.repository_owner }}/casn-nginx@${{ needs.promote-pr-images.outputs.nginx_digest }}
       APP_REVISION: ${{ github.sha }}
       EXPECTED_APP_REVISION: ${{ github.sha }}
       GHCR_USERNAME: ${{ github.repository_owner }}
