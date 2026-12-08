@@ -1,7 +1,46 @@
-# CASN
+# CASN · Modernizing a live publishing system
 
-CASN is a Next.js 16 application for publishing analyses and articles for
-Centrum Analiz Sluzby Niepodleglej.
+CASN is the live editorial platform for Centrum Analiz Służby Niepodległej.
+It evolved from a Laravel and Blade site into a Next.js application backed by
+MySQL. Editors manage content in Directus.
+
+[Live site](https://casn.pl/) ·
+[Laravel predecessor](https://github.com/przemekp95/casn2) ·
+[Production deployment](https://github.com/przemekp95/casnnext/actions/runs/33251388912) ·
+[Live readiness and revision](https://casn.pl/api/health)
+
+## My contribution
+
+I worked on the Next.js modernization, replaced the Strapi integration with
+Directus, and updated the production release workflow to verify the running
+application revision. The migration and release changes are recorded in
+[the CMS migration PR](https://github.com/przemekp95/casnnext/pull/317) and
+[the production verification PR](https://github.com/przemekp95/casnnext/pull/333).
+
+## Engineering decisions
+
+- **Keep public article reads independent of the CMS API.** Directus uses the
+  existing MySQL content tables for editorial work. Next.js reads published
+  rows directly, so an unavailable CMS API does not make article reads fail.
+- **Preserve links during the CMS transition.** New media uses Directus.
+  Existing article URLs for uploaded media resolve through a read-only
+  compatibility mount.
+- **Verify the release at the public edge.** Deploy the application and Nginx
+  from immutable image digests, then compare the revision reported by public
+  readiness with the intended Git commit. A failed check restores the prior
+  application release. Database migrations remain an explicit operation.
+
+## Production evidence
+
+The [production deployment run](https://github.com/przemekp95/casnnext/actions/runs/33251388912)
+passed application checks, a Directus smoke test, and deployment. The
+[public readiness endpoint](https://casn.pl/api/health) reported the database
+connected and the deployed revision matched the workflow's commit
+[`4685225`](https://github.com/przemekp95/casnnext/commit/4685225d94d20f496b5cd690fe994dbc19f01329).
+On later releases, compare the live revision with the corresponding deployment
+run.
+
+## Editorial and public data flow
 
 The public application reads MySQL directly. Directus is the authenticated
 editorial UI for the existing `Author`, `Analysis`, and `IssueCollection`
@@ -105,8 +144,7 @@ npm run deploy:policy
 
 `npm run audit:policy` audits the complete application dependency tree,
 including development and optional packages, and blocks at `info` or higher.
-The current lockfile reports zero vulnerabilities in every severity category.
-There are no active security exceptions; see
+Run the audit against the current lockfile for the latest result. See
 [SECURITY_EXCEPTIONS.md](SECURITY_EXCEPTIONS.md).
 
 The toolchain intentionally remains on ESLint 9.39.5. Next 16.3.3 accepts
