@@ -310,128 +310,134 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 }
 
-// ——— Główna strona ————————————————————————————————————————————————
-export default async function Page({ params }: PageProps) {
+async function loadPageContent(params: PageProps["params"]) {
   try {
     const { slug } = await params;
-    if (!slug) return notFound();
+    if (!slug) return null;
     const article = await getAnalysisPageData(slug);
-    if (!article) return notFound();
+    if (!article) return null;
     const related = await getRelatedAnalysesBySlug(slug);
-    const relatedEntries = related?.related ?? [];
-    const authorProfileHref = article.authorSlug ? `/autor/${article.authorSlug}` : null;
-
-    const publishedDate = article.dateIso || new Date().toISOString();
-
-    // Generate structured data
-    const articleStructuredData = {
-      "@context": "https://schema.org",
-      "@type": "BlogPosting",
-      "headline": article.title,
-      "description": article.description,
-      "author": {
-        "@type": "Person",
-        "name": article.authorName || SITE_NAME
-      },
-      "publisher": {
-        "@type": "Organization",
-        "name": SITE_NAME,
-        "logo": {
-          "@type": "ImageObject",
-          "url": `${SITE_URL}/images/logo.png`
-        }
-      },
-      "datePublished": publishedDate,
-      "dateModified": publishedDate,
-      "image": [article.ogImageUrl],
-      "mainEntityOfPage": {
-        "@type": "WebPage",
-        "@id": article.canonicalUrl
-      },
-      ...(article.category ? { "articleSection": article.category } : {}),
-      ...(article.keywords ? { "keywords": article.keywords.join(", ") } : {}),
-    };
-
-    const breadcrumbStructuredData = {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {
-          "@type": "ListItem",
-          "position": 1,
-          "name": "Strona główna",
-          "item": "https://casn.pl"
-        },
-        {
-          "@type": "ListItem",
-          "position": 2,
-          "name": "Analizy",
-          "item": "https://casn.pl/analizy"
-        },
-        {
-          "@type": "ListItem",
-          "position": 3,
-          "name": article.title,
-          "item": article.canonicalUrl
-        }
-      ]
-    };
-
-    // 3) Render (MDX renderuje komponent MDXContent — bez sieciowych pluginów)
-    return (
-      <>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(articleStructuredData) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbStructuredData) }}
-        />
-        <div id="analysis-page" data-page-type="analysis"></div>
-        <ArticleLayout
-          title={article.title || "Artykuł"}
-          date={article.dateValue}
-          author={article.authorName}
-          lead={article.lead}
-          breadcrumbs={[
-            { label: "Strona główna", href: "/" },
-            { label: "Analizy", href: "/analizy" },
-            { label: article.title ?? slug, active: true },
-          ]}
-        >
-          <div className="analysis-internal-links mb-4">
-            <p className="mb-2">
-              <strong>Nawigacja:</strong>{" "}
-              <Link href="/analizy">Wróć do wszystkich analiz</Link>
-            </p>
-            {authorProfileHref && article.authorName ? (
-              <p className="mb-0">
-                <strong>Autor artykułu:</strong>{" "}
-                <Link href={authorProfileHref}>{article.authorName}</Link>
-              </p>
-            ) : null}
-          </div>
-          <MDXContent source={article.content} />
-          {relatedEntries.length > 0 ? (
-            <section className="mt-5 pt-4 border-top" aria-label="Powiązane analizy">
-              <h2 className="h4 mb-3">Powiązane analizy</h2>
-              <ul className="list-unstyled mb-0">
-                {relatedEntries.map((entry) => (
-                  <li key={entry.slug} className="mb-2">
-                    <Link href={`/analizy/${entry.slug}`}>{entry.title}</Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </ArticleLayout>
-      </>
-    );
+    return { slug, article, related };
   } catch (error) {
     if (!isControlledNotFound(error)) {
       console.warn("FATAL error in analysis page:", errorMessage(error));
     }
     throw error;
   }
+}
+
+export default async function Page({ params }: PageProps) {
+  const pageContent = await loadPageContent(params);
+  if (!pageContent) return notFound();
+
+  const { slug, article, related } = pageContent;
+  const relatedEntries = related?.related ?? [];
+  const authorProfileHref = article.authorSlug ? `/autor/${article.authorSlug}` : null;
+
+  const publishedDate = article.dateIso || new Date().toISOString();
+
+  // Generate structured data
+  const articleStructuredData = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "headline": article.title,
+    "description": article.description,
+    "author": {
+      "@type": "Person",
+      "name": article.authorName || SITE_NAME
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": SITE_NAME,
+      "logo": {
+        "@type": "ImageObject",
+        "url": `${SITE_URL}/images/logo.png`
+      }
+    },
+    "datePublished": publishedDate,
+    "dateModified": publishedDate,
+    "image": [article.ogImageUrl],
+    "mainEntityOfPage": {
+      "@type": "WebPage",
+      "@id": article.canonicalUrl
+    },
+    ...(article.category ? { "articleSection": article.category } : {}),
+    ...(article.keywords ? { "keywords": article.keywords.join(", ") } : {}),
+  };
+
+  const breadcrumbStructuredData = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Strona główna",
+        "item": "https://casn.pl"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Analizy",
+        "item": "https://casn.pl/analizy"
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": article.title,
+        "item": article.canonicalUrl
+      }
+    ]
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleStructuredData) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbStructuredData) }}
+      />
+      <div id="analysis-page" data-page-type="analysis"></div>
+      <ArticleLayout
+        title={article.title || "Artykuł"}
+        date={article.dateValue}
+        author={article.authorName}
+        lead={article.lead}
+        breadcrumbs={[
+          { label: "Strona główna", href: "/" },
+          { label: "Analizy", href: "/analizy" },
+          { label: article.title ?? slug, active: true },
+        ]}
+      >
+        <div className="analysis-internal-links mb-4">
+          <p className="mb-2">
+            <strong>Nawigacja:</strong>{" "}
+            <Link href="/analizy">Wróć do wszystkich analiz</Link>
+          </p>
+          {authorProfileHref && article.authorName ? (
+            <p className="mb-0">
+              <strong>Autor artykułu:</strong>{" "}
+              <Link href={authorProfileHref}>{article.authorName}</Link>
+            </p>
+          ) : null}
+        </div>
+        <MDXContent source={article.content} />
+        {relatedEntries.length > 0 ? (
+          <section className="mt-5 pt-4 border-top" aria-label="Powiązane analizy">
+            <h2 className="h4 mb-3">Powiązane analizy</h2>
+            <ul className="list-unstyled mb-0">
+              {relatedEntries.map((entry) => (
+                <li key={entry.slug} className="mb-2">
+                  <Link href={`/analizy/${entry.slug}`}>{entry.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </ArticleLayout>
+    </>
+  );
 }

@@ -143,15 +143,15 @@ npm run deploy:policy
 ```
 
 `npm run audit:policy` audits the complete application dependency tree,
-including development and optional packages, and blocks at `info` or higher.
+including development and optional packages. It blocks at `info` by default.
+The CI test job sets its blocking threshold to `high`.
 Run the audit against the current lockfile for the latest result. See
 [SECURITY_EXCEPTIONS.md](SECURITY_EXCEPTIONS.md).
 
-The toolchain intentionally remains on ESLint 9.39.5. Next 16.3.3 accepts
-ESLint 10, but its current React, import, accessibility, and hooks plugins do
-not yet declare ESLint 10 peer compatibility. Do not bypass that boundary with
-`--force`, `--legacy-peer-deps`, or peer overrides; upgrade only when the whole
-installed lint chain declares support.
+The project uses ESLint 10 with `eslint-config-next@16.4.6`. The preset
+supports ESLint 10 and applies the compatibility fixes for its bundled plugins.
+npm may still report peer warnings for React, import, and JSX accessibility
+plugins. Use the standard `npm ci` command and treat lint diagnostics as errors.
 
 Project installs enforce `strict-allow-scripts=true`. `package.json` approves
 only the reviewed, exact versions of bcrypt, Cypress, esbuild, unrs-resolver,

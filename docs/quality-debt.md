@@ -3,8 +3,8 @@
 This register records the finite follow-up work discovered while closing the
 remaining hardening exceptions on 2026-08-26. It is not a waiver: every active
 item has an explicit exit condition. The quality-debt elimination increment
-completed on 2026-08-28 resolved QD-002 through QD-004. QD-001 is the only
-active item.
+completed on 2026-08-28 resolved QD-002 through QD-004. The ESLint 9 waiver in
+QD-001 expired on 2026-09-30.
 
 ## Resolved runtime-output and CommonJS boundary
 
@@ -27,16 +27,17 @@ record and are no longer current suppressions or skips.
 
 ## QD-001: ESLint 9 upstream compatibility window
 
-- **State:** accepted only through 2026-09-30
-- **Current version:** exact `eslint@9.39.5`
-- **Reason:** `eslint-config-next@16.3.3` currently installs React, import, and
-  accessibility plugins whose peer ranges stop at ESLint 9. A direct ESLint
-  10.9.0 attempt emitted peer-resolution warnings.
-- **Control:** `npm run quality:policy` prints the exception on every run and
-  fails automatically after 2026-09-30.
-- **Exit:** install a supported ESLint release with no npm deprecation or peer
-  warning while retaining the full Next/React/hooks/import/accessibility rule
-  coverage; pass clean install, lint, typecheck, tests, audit, and build.
+- **State:** ESLint 9 replaced by ESLint 10.16.0.
+- **Control:** `npm run quality:policy` rejects ESLint 9.39.5 after 2026-09-30.
+- **Coverage:** `eslint-config-next@16.4.6` supplies the Next, React, hooks,
+  import, and accessibility rules. The same lint configuration and
+  zero-warning threshold apply.
+- **Follow-up:** React, import, and JSX accessibility plugins still omit
+  ESLint 10 from their peer ranges. The [upstream compatibility change][next-eslint]
+  covers these plugins. npm reports the unresolved peer ranges until the
+  packages publish compatible metadata.
+
+[next-eslint]: https://github.com/vercel/next.js/pull/99628
 
 ## QD-002: Runtime-source lint suppressions
 

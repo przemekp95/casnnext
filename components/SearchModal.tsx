@@ -17,6 +17,78 @@ interface SearchResult {
 type SearchFilter = 'all' | 'title' | 'author' | 'content';
 type SortOption = 'date' | 'relevance';
 
+interface SearchRequest {
+  query: string;
+  searchIndex: SearchResult[];
+  searchFilter: SearchFilter;
+  sortBy: SortOption;
+}
+
+// Funkcja wyszukiwania rozmytego (prosta implementacja)
+const fuzzyMatch = (text: string, query: string): number => {
+  if (!query.trim()) return 0;
+
+  const textLower = text.toLowerCase();
+  const queryLower = query.toLowerCase();
+
+  // Dokładne dopasowanie
+  if (textLower.includes(queryLower)) return 3;
+
+  // Częściowe dopasowanie słów
+  const queryWords = queryLower.split(' ');
+  let score = 0;
+  for (const word of queryWords) {
+    if (textLower.includes(word)) score += 1;
+  }
+
+  // Proste fuzzy matching - sprawdzanie czy litery występują w kolejności
+  let queryIndex = 0;
+  for (let i = 0; i < textLower.length && queryIndex < queryLower.length; i++) {
+    if (textLower[i] === queryLower[queryIndex]) {
+      queryIndex++;
+    }
+  }
+  if (queryIndex === queryLower.length) score += 0.5;
+
+  return score;
+};
+
+function findSearchResults({ query, searchIndex, searchFilter, sortBy }: SearchRequest) {
+  const searchTerm = query.toLowerCase();
+  let results = searchIndex
+    .filter(item => {
+      switch (searchFilter) {
+        case 'title':
+          return item.title.toLowerCase().includes(searchTerm) || fuzzyMatch(item.title, query) > 0;
+        case 'author':
+          return item.author.toLowerCase().includes(searchTerm) || fuzzyMatch(item.author, query) > 0;
+        case 'content':
+          return item.content.toLowerCase().includes(searchTerm) || fuzzyMatch(item.content, query) > 0;
+        case 'all':
+        default:
+          return (
+            item.title.toLowerCase().includes(searchTerm) ||
+            item.author.toLowerCase().includes(searchTerm) ||
+            item.content.toLowerCase().includes(searchTerm) ||
+            fuzzyMatch(item.title + ' ' + item.author + ' ' + item.content, query) > 1
+          );
+      }
+    });
+
+  // Sortowanie wyników
+  if (sortBy === 'relevance') {
+    results = results.sort((a, b) => {
+      const scoreA = fuzzyMatch(a.title + ' ' + a.author + ' ' + a.content, query);
+      const scoreB = fuzzyMatch(b.title + ' ' + b.author + ' ' + b.content, query);
+      return scoreB - scoreA;
+    });
+  } else {
+    // Sortowanie po dacie (domyślne)
+    results = results.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }
+  return results.slice(0, 20);
+}
+
 // Komponent SearchModal
 interface SearchModalProps {
   isOpen: boolean;
@@ -29,7 +101,17 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const [searchIndex, setSearchIndex] = useState<SearchResult[]>([]);
   const [searchFilter, setSearchFilter] = useState<SearchFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('date');
-  const [searchTime, setSearchTime] = useState<number>(0);
+  const [searchResult, setSearchResult] = useState<{
+    request: SearchRequest;
+    results: SearchResult[];
+    time: number;
+  } | null>(null);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (!isOpen) setQuery("");
+  }
 
   // Ładowanie indeksu wyszukiwania
   useEffect(() => {
@@ -88,82 +170,27 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
     );
   };
 
-  // Funkcja wyszukiwania rozmytego (prosta implementacja)
-  const fuzzyMatch = (text: string, query: string): number => {
-    if (!query.trim()) return 0;
+  const searchRequest = useMemo(
+    () => ({ query, searchIndex, searchFilter, sortBy }),
+    [query, searchIndex, searchFilter, sortBy],
+  );
 
-    const textLower = text.toLowerCase();
-    const queryLower = query.toLowerCase();
+  useEffect(() => {
+    if (!isOpen || !searchRequest.query.trim()) return;
 
-    // Dokładne dopasowanie
-    if (textLower.includes(queryLower)) return 3;
+    const frame = requestAnimationFrame(() => {
+      const startTime = performance.now();
+      const results = findSearchResults(searchRequest);
+      const time = Math.round((performance.now() - startTime) * 100) / 100;
+      setSearchResult({ request: searchRequest, results, time });
+    });
 
-    // Częściowe dopasowanie słów
-    const queryWords = queryLower.split(' ');
-    let score = 0;
-    for (const word of queryWords) {
-      if (textLower.includes(word)) score += 1;
-    }
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, searchRequest]);
 
-    // Proste fuzzy matching - sprawdzanie czy litery występują w kolejności
-    let queryIndex = 0;
-    for (let i = 0; i < textLower.length && queryIndex < queryLower.length; i++) {
-      if (textLower[i] === queryLower[queryIndex]) {
-        queryIndex++;
-      }
-    }
-    if (queryIndex === queryLower.length) score += 0.5;
-
-    return score;
-  };
-
-  // Wyszukiwanie w czasie rzeczywistym z filtrowaniem i sortowaniem
-  const filteredResults = useMemo(() => {
-    const startTime = performance.now();
-
-    if (!query.trim()) {
-      setSearchTime(0);
-      return [];
-    }
-
-    const searchTerm = query.toLowerCase();
-    let results = searchIndex
-      .filter(item => {
-        switch (searchFilter) {
-          case 'title':
-            return item.title.toLowerCase().includes(searchTerm) || fuzzyMatch(item.title, query) > 0;
-          case 'author':
-            return item.author.toLowerCase().includes(searchTerm) || fuzzyMatch(item.author, query) > 0;
-          case 'content':
-            return item.content.toLowerCase().includes(searchTerm) || fuzzyMatch(item.content, query) > 0;
-          case 'all':
-          default:
-            return (
-              item.title.toLowerCase().includes(searchTerm) ||
-              item.author.toLowerCase().includes(searchTerm) ||
-              item.content.toLowerCase().includes(searchTerm) ||
-              fuzzyMatch(item.title + ' ' + item.author + ' ' + item.content, query) > 1
-            );
-        }
-      });
-
-    // Sortowanie wyników
-    if (sortBy === 'relevance') {
-      results = results.sort((a, b) => {
-        const scoreA = fuzzyMatch(a.title + ' ' + a.author + ' ' + a.content, query);
-        const scoreB = fuzzyMatch(b.title + ' ' + b.author + ' ' + b.content, query);
-        return scoreB - scoreA;
-      });
-    } else {
-      // Sortowanie po dacie (domyślne)
-      results = results.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    }
-
-    const endTime = performance.now();
-    setSearchTime(Math.round((endTime - startTime) * 100) / 100);
-
-    return results.slice(0, 20); // Zwiększony limit dla lepszych wyników
-  }, [query, searchIndex, searchFilter, sortBy]);
+  const currentResult = searchResult?.request === searchRequest ? searchResult : null;
+  const filteredResults = currentResult?.results ?? [];
+  const searchTime = currentResult?.time ?? 0;
 
   // Obsługa zamykania modala przy naciśnięciu Escape
   useEffect(() => {
@@ -183,13 +210,6 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
       document.body.style.overflow = 'unset';
     };
   }, [isOpen, onClose]);
-
-  // Reset query przy zamykaniu
-  useEffect(() => {
-    if (!isOpen) {
-      setQuery("");
-    }
-  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -370,6 +390,8 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
             <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>
               Zacznij pisać, aby wyszukać w treściach analiz...
             </div>
+          ) : !currentResult ? (
+            <p className="text-center text-muted py-4 mb-0">Wyszukiwanie...</p>
           ) : filteredResults.length === 0 ? (
             <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>
               Nie znaleziono wyników dla &#34;{query}&#34;
