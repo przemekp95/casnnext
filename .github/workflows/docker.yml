@@ -339,13 +339,43 @@ jobs:
 
       - name: Install snapshot dependencies
         run: |
-          if ! command -v age >/dev/null || ! command -v rg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install --yes age ripgrep
+          if ! command -v age >/dev/null || ! command -v age-keygen >/dev/null; then
+            tool_dir="$(mktemp -d "$RUNNER_TEMP/age.XXXXXX")"
+            archive="$tool_dir/age.tar.gz"
+            if curl --proto '=https' --retry 2 --max-time 25 -fsSLo "$archive" \
+              https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-linux-amd64.tar.gz; then
+              printf '%s  %s\n' 'bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377' "$archive" | sha256sum --check
+              tar -xzf "$archive" --directory "$tool_dir" --strip-components=1 age/age age/age-keygen
+              "$tool_dir/age" --version
+              printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
+            else
+              sudo apt-get update && sudo apt-get install --yes age
+            fi
           fi
 
       - name: Test encrypted snapshot recovery
         run: npm run test:ci -- --runTestsByPath test/integration/snapshot/roundtrip.test.ts
+
+  dependency-audit:
+    needs: [quality, release-candidate]
+    if: needs.release-candidate.outputs.run == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enforce dependency audit policy
+        run: npm run audit:policy
+        env:
+          AUDIT_FAIL_ON_APP: high
+          AUDIT_SUMMARY_FILE: ${{ github.step_summary }}
 
   test:
     needs: [quality, release-candidate]
@@ -411,12 +441,6 @@ jobs:
 
       - name: Verify types, content, and deployment configuration
         run: ./.codex/verify --content
-
-      - name: Enforce dependency audit policy
-        run: npm run audit:policy
-        env:
-          AUDIT_FAIL_ON_APP: high
-          AUDIT_SUMMARY_FILE: ${{ github.step_summary }}
 
       - name: Build for E2E tests
         run: npm run build
@@ -494,7 +518,7 @@ jobs:
 
   build-and-push:
     runs-on: ubuntu-latest
-    needs: [quality, test, coverage, directus-smoke, snapshot-roundtrip, pr-images]
+    needs: [quality, test, coverage, directus-smoke, snapshot-roundtrip, dependency-audit, pr-images]
     outputs:
       app_digest: ${{ steps.app-main.outputs.digest }}
       nginx_digest: ${{ steps.nginx-main.outputs.digest }}

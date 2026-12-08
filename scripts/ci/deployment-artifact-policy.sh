@@ -140,7 +140,7 @@ assert.equal(promoted.env.APP_REVISION, promote.env.APP_REVISION);
 assert.equal(promoted.env.EXPECTED_APP_REVISION, promote.env.EXPECTED_APP_REVISION);
 assert.equal(promote.env.APP_REVISION, '${{ github.sha }}');
 assert.equal(promote.env.EXPECTED_APP_REVISION, '${{ github.sha }}');
-for (const required of ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip']) {
+for (const required of ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip', 'dependency-audit']) {
   assert.ok(images.needs.includes(required));
   if (required !== 'quality') {
     assert.ok(jobs[required].needs.includes('release-candidate'));

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 const sha = /^[0-9a-f]{40}$/;
 const digest = /^sha256:[0-9a-f]{64}$/;
 const workflow = '.github/workflows/docker.yml';
-const required = ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip', 'pr-images', 'build-and-push'];
+const required = ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip', 'dependency-audit', 'pr-images', 'build-and-push'];
 
 function eligiblePull(pulls, context) {
   const matches = pulls.filter((pr) => pr.merged_at && pr.merge_commit_sha === context.revision &&
