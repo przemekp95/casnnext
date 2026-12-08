@@ -214,11 +214,7 @@ jobs:
           CYPRESS_INSTALL_BINARY: "0"
 
       - name: Install snapshot and policy dependencies
-        run: |
-          if ! command -v age >/dev/null || ! command -v rg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install --yes age ripgrep
-          fi
+        run: bash scripts/ci/install-test-tools.sh age rg
 
       - name: Clear TypeScript cache
         run: rm -rf node_modules/.cache tsconfig.tsbuildinfo tsconfig.ci.tsbuildinfo
@@ -338,20 +334,7 @@ jobs:
           CYPRESS_INSTALL_BINARY: "0"
 
       - name: Install snapshot dependencies
-        run: |
-          if ! command -v age >/dev/null || ! command -v age-keygen >/dev/null; then
-            tool_dir="$(mktemp -d "$RUNNER_TEMP/age.XXXXXX")"
-            archive="$tool_dir/age.tar.gz"
-            if curl --proto '=https' --retry 2 --max-time 25 -fsSLo "$archive" \
-              https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-linux-amd64.tar.gz; then
-              printf '%s  %s\n' 'bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377' "$archive" | sha256sum --check
-              tar -xzf "$archive" --directory "$tool_dir" --strip-components=1 age/age age/age-keygen
-              "$tool_dir/age" --version
-              printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
-            else
-              sudo apt-get update && sudo apt-get install --yes age
-            fi
-          fi
+        run: bash scripts/ci/install-test-tools.sh age
 
       - name: Test encrypted snapshot recovery
         run: npm run test:ci -- --runTestsByPath test/integration/snapshot/roundtrip.test.ts
@@ -415,11 +398,7 @@ jobs:
         run: npm ci
 
       - name: Install snapshot and policy dependencies
-        run: |
-          if ! command -v age >/dev/null || ! command -v rg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install --yes age ripgrep
-          fi
+        run: bash scripts/ci/install-test-tools.sh age rg
 
       - name: Clear TypeScript cache
         run: rm -rf node_modules/.cache tsconfig.tsbuildinfo tsconfig.ci.tsbuildinfo
