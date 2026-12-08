@@ -74,9 +74,20 @@ it('keeps audit and encrypted recovery on the release gate without delaying inte
   expect(jobs['build-and-push'].needs).toEqual(expect.arrayContaining(['dependency-audit', 'snapshot-roundtrip']));
 
   const snapshot = jobs['snapshot-roundtrip'];
-  const install = snapshot.steps.find(({ name }: { name: string }) => name === 'Install snapshot dependencies').run;
+  expect(snapshot.steps.at(-1).run).toContain('test/integration/snapshot/roundtrip.test.ts');
+});
+
+it('uses the same checksum-verified tool bootstrap for snapshot, integration and coverage jobs', () => {
+  const { jobs } = parse(readFileSync('.github/workflows/docker.yml', 'utf8'));
+  expect(jobs['snapshot-roundtrip'].steps.find(({ name }: { name: string }) => name === 'Install snapshot dependencies').run)
+    .toBe('bash scripts/ci/install-test-tools.sh age');
+  for (const job of [jobs.test, jobs.coverage]) {
+    expect(job.steps.find(({ name }: { name: string }) => name === 'Install snapshot and policy dependencies').run)
+      .toBe('bash scripts/ci/install-test-tools.sh age rg');
+  }
+  const install = readFileSync('scripts/ci/install-test-tools.sh', 'utf8');
   expect(install).toContain('/age/releases/download/v1.3.1/');
   expect(install).toContain('bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377');
+  expect(install).toContain('1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599');
   expect(install.indexOf('sha256sum --check')).toBeLessThan(install.indexOf('tar -xzf'));
-  expect(snapshot.steps.at(-1).run).toContain('test/integration/snapshot/roundtrip.test.ts');
 });
