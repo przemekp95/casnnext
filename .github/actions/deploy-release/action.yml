@@ -133,25 +133,12 @@ runs:
         username: ${{ env.DEPLOY_USER }}
         key: ${{ inputs.deploy_key }}
         port: ${{ env.DEPLOY_PORT || 22 }}
-        envs: APP_REVISION,DEPLOY_PATH
+        envs: APP_REVISION,DEPLOY_PATH,RELEASE_ENVIRONMENT
         script: |
           set -eu
           cd "$DEPLOY_PATH"
           scripts/deploy/verify-health.sh "$APP_REVISION"
-
-    - name: Verify public production revision
-      if: env.RELEASE_ENVIRONMENT == 'production' && env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != ''
-      shell: bash
-      run: |
-        set -euo pipefail
-        for _ in {1..5}; do
-          if curl --fail --silent --show-error --max-time 8 https://casn.pl/api/health \
-            | jq -e --arg revision "$APP_REVISION" \
-              '.status == "ready" and .database == "connected" and .revision == $revision' >/dev/null; then
-            echo "Public production is ready at $APP_REVISION"
-            exit 0
+          if [ "$RELEASE_ENVIRONMENT" = production ]; then
+            HEALTH_CHECK_ATTEMPTS=5 HEALTH_CHECK_INTERVAL_SECONDS=2 \
+              scripts/deploy/verify-health.sh "$APP_REVISION" public
           fi
-          sleep 2
-        done
-        echo 'The expected revision did not pass the public health check.' >&2
-        exit 1

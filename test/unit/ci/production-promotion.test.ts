@@ -19,8 +19,18 @@ describe('production promotion', () => {
     expect(promotion.env.APP_IMAGE).toContain('needs.build-and-push.outputs.app_digest');
     expect(promotion.env.NGINX_IMAGE).toContain('needs.build-and-push.outputs.nginx_digest');
     expect(jobs['build-and-push'].needs).toEqual(expect.arrayContaining([
-      'quality', 'test', 'coverage', 'directus-smoke',
+      'quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip',
     ]));
+  });
+
+  it('runs the snapshot round trip off the coverage path', () => {
+    const { jobs } = loadYaml('.github/workflows/docker.yml');
+    const snapshotTest = 'test/integration/snapshot/roundtrip.test.ts';
+    expect(jobs['snapshot-roundtrip'].needs).toEqual(['quality']);
+    expect(jobs['snapshot-roundtrip'].steps.some((step: {run?: string}) =>
+      step.run?.includes('--runTestsByPath ' + snapshotTest))).toBe(true);
+    expect(jobs.coverage.steps.some((step: {run?: string}) =>
+      step.run?.includes("--testPathPatterns='^(?!.*test/integration/snapshot/roundtrip[.]test[.]ts$)'"))).toBe(true);
   });
 
   it('keeps the release health check and the independent manual gates', () => {
@@ -29,7 +39,8 @@ describe('production promotion', () => {
     expect(workflow.jobs.deploy.needs).toEqual(['quality', 'test', 'directus-smoke']);
     expect(workflow.jobs.deploy.steps[1].uses).toBe('./.github/actions/deploy-release');
     const action = loadYaml('.github/actions/deploy-release/action.yml');
-    expect(action.runs.steps.map((step: {name: string}) => step.name))
-      .toContain('Verify public production revision');
+    const health = action.runs.steps.find((step: {name: string}) => step.name === 'Health check');
+    expect(health.uses).toBe('appleboy/ssh-action@v1.0.3');
+    expect(health.with.script).toContain('verify-health.sh "$APP_REVISION" public');
   });
 });
