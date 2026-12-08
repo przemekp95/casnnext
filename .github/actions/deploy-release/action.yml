@@ -37,8 +37,12 @@ runs:
           exit 1
         fi
 
-        docker pull "$APP_IMAGE"
-        docker pull "$NGINX_IMAGE"
+        docker pull "$APP_IMAGE" & app_pull=$!
+        docker pull "$NGINX_IMAGE" & nginx_pull=$!
+        pull_status=0
+        wait "$app_pull" || pull_status=1
+        wait "$nginx_pull" || pull_status=1
+        test "$pull_status" -eq 0
 
         app_image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$APP_IMAGE")"
         nginx_image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$NGINX_IMAGE")"
@@ -76,7 +80,7 @@ runs:
         username: ${{ env.DEPLOY_USER }}
         key: ${{ inputs.deploy_key }}
         port: ${{ env.DEPLOY_PORT || 22 }}
-        envs: APP_IMAGE,NGINX_IMAGE,APP_REVISION,EXPECTED_APP_REVISION,GHCR_TOKEN,GHCR_USERNAME,DEPLOY_OPERATION,DEPLOY_PATH
+        envs: APP_IMAGE,NGINX_IMAGE,APP_REVISION,EXPECTED_APP_REVISION,GHCR_TOKEN,GHCR_USERNAME,DEPLOY_OPERATION,DEPLOY_PATH,DEPLOY_STRATEGY
         script: |
           set -eu
           cd "$DEPLOY_PATH"
@@ -119,8 +123,8 @@ runs:
         echo '3. Preserve existing secrets and set APP_IMAGE, NGINX_IMAGE, and APP_REVISION in .env'
         echo '4. Validate: docker compose --env-file .env -f docker-compose.portainer.yml config --quiet'
         echo '5. Pull the exact app/nginx references printed above'
-        echo '6. Run the exact revision scripts/deploy/remote-deploy.sh with DEPLOY_PATH and HEALTH_VERIFIER=scripts/deploy/verify-health.sh'
-        echo '7. If the internal exact-revision gate fails, the script restores and verifies the previous immutable release'
+        echo '6. Run the exact revision scripts/deploy/remote-deploy.sh with DEPLOY_PATH, DEPLOY_STRATEGY and HEALTH_VERIFIER=scripts/deploy/verify-health.sh'
+        echo '7. If an exact-revision gate fails, the script restores and verifies the previous immutable release'
         echo '8. Independently verify the canonical public health JSON reports the exact deployed revision'
 
     - name: Health check

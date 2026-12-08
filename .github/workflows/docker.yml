@@ -669,6 +669,7 @@ jobs:
       EXPECTED_APP_REVISION: ${{ github.sha }}
       GHCR_USERNAME: ${{ github.repository_owner }}
       DEPLOY_OPERATION: deploy
+      DEPLOY_STRATEGY: rolling
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -702,6 +703,7 @@ jobs:
       EXPECTED_APP_REVISION: ${{ github.sha }}
       GHCR_USERNAME: ${{ github.repository_owner }}
       DEPLOY_OPERATION: deploy
+      DEPLOY_STRATEGY: rolling
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

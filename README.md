@@ -116,7 +116,9 @@ Both Compose files require a deployment-only `.env` based on
 `docker-compose.env.example`. It must contain explicit MySQL, Directus,
 revalidation, and NextAuth secrets plus `APP_IMAGE`, `NGINX_IMAGE`, and
 `APP_REVISION`. The app and Nginx images must be GHCR `@sha256:` references,
-not mutable tags. Validate before starting a stack:
+not mutable tags. Use these commands for a fresh or isolated stack. Use the
+[rolling workflow](docs/deployment.md#rolling-production-deployment) for an
+active production stack.
 
 ```bash
 docker compose --env-file .env -f docker-compose.portainer.yml config --quiet
