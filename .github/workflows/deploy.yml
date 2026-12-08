@@ -286,6 +286,7 @@ jobs:
       EXPECTED_APP_REVISION: ${{ github.sha }}
       GHCR_USERNAME: ${{ github.repository_owner }}
       DEPLOY_OPERATION: ${{ inputs.operation }}
+      DEPLOY_STRATEGY: ${{ inputs.environment == 'production' && 'rolling' || 'compose' }}
 
     steps:
       - name: Checkout repository

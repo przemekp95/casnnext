@@ -28,12 +28,16 @@ case "$mode" in
     probe=(docker compose --env-file .env -f docker-compose.portainer.yml exec -T nginx
       wget -T 10 -qO- http://127.0.0.1:8080/api/health)
     ;;
+  slot)
+    [[ "${3:-}" =~ ^casn-app-slot-[ab]$ ]] || exit 1
+    probe=(docker exec "$3" curl -fsS --max-time 5 http://127.0.0.1:3000/api/health)
+    ;;
   public)
     probe=(curl --fail --silent --show-error --max-time 8 --proto '=https'
       https://casn.pl/api/health)
     ;;
   *)
-    echo 'Health check mode must be internal, proxy or public.' >&2
+    echo 'Health check mode must be internal, proxy, slot or public.' >&2
     exit 1
     ;;
 esac

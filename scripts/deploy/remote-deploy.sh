@@ -84,6 +84,22 @@ fi
 validate_release "$APP_IMAGE" "$NGINX_IMAGE" "$APP_REVISION"
 git cat-file -e "$APP_REVISION^{commit}"
 
+if [[ "${DEPLOY_STRATEGY:-compose}" == rolling ]]; then
+  rollout_script="$(mktemp)"
+  trap 'rm -f -- "$rollout_script"' EXIT
+  git show "$APP_REVISION:scripts/deploy/rolling-deploy.sh" > "$rollout_script"
+  bash "$rollout_script" "$previous_revision"
+  exit 0
+fi
+if [[ "${DEPLOY_STRATEGY:-compose}" != compose ]]; then
+  echo 'Unsupported deployment strategy.' >&2
+  exit 1
+fi
+if [[ -e .casn-rollout.lock ]]; then
+  echo 'This checkout uses rolling deployment. Refusing to recreate its serving containers.' >&2
+  exit 1
+fi
+
 env_backup="$(mktemp "$DEPLOY_PATH/.env.rollback.XXXXXX")"
 chmod 600 "$env_backup"
 cp -- .env "$env_backup"

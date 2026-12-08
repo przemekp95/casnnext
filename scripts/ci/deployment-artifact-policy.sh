@@ -42,7 +42,8 @@ if "$DEPLOYMENT_MUTATION_CHECK" "$forbidden_fixture" >/dev/null 2>&1; then
   echo 'Deployment mutation checker accepted a forbidden migration command.' >&2
   exit 1
 fi
-"$DEPLOYMENT_MUTATION_CHECK" "$REMOTE_DEPLOY" "$DEPLOY_ACTION" "$ssh_deploy_block"
+"$DEPLOYMENT_MUTATION_CHECK" "$REMOTE_DEPLOY" scripts/deploy/rolling-deploy.sh "$DEPLOY_ACTION" "$ssh_deploy_block"
+bash scripts/ci/rollout-nginx.test.sh
 
 assert_single_assignment() {
   local key="$1"
@@ -92,7 +93,7 @@ for required_source in \
 done
 
 for required_source in \
-  'envs: APP_IMAGE,NGINX_IMAGE,APP_REVISION,EXPECTED_APP_REVISION,GHCR_TOKEN,GHCR_USERNAME,DEPLOY_OPERATION,DEPLOY_PATH' \
+  'envs: APP_IMAGE,NGINX_IMAGE,APP_REVISION,EXPECTED_APP_REVISION,GHCR_TOKEN,GHCR_USERNAME,DEPLOY_OPERATION,DEPLOY_PATH,DEPLOY_STRATEGY' \
   'git show "$APP_REVISION:scripts/deploy/remote-deploy.sh"' \
   'git show "$APP_REVISION:scripts/deploy/verify-health.sh"' \
   'HEALTH_VERIFIER="$health_verifier_script" "$remote_deploy_script"' \
@@ -138,6 +139,8 @@ assert.equal(promotion.if, "github.event_name == 'push' && github.ref == 'refs/h
 assert.equal(promoted.steps.at(-1).uses, promote.steps.at(-1).uses);
 assert.equal(promoted.env.APP_REVISION, promote.env.APP_REVISION);
 assert.equal(promoted.env.EXPECTED_APP_REVISION, promote.env.EXPECTED_APP_REVISION);
+assert.equal(promoted.env.DEPLOY_STRATEGY, 'rolling');
+assert.equal(promote.env.DEPLOY_STRATEGY, 'rolling');
 assert.equal(promote.env.APP_REVISION, '${{ github.sha }}');
 assert.equal(promote.env.EXPECTED_APP_REVISION, '${{ github.sha }}');
 for (const required of ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip', 'dependency-audit']) {

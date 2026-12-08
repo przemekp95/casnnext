@@ -39,20 +39,11 @@ Before its deployment path, the workflow reruns application and Directus smoke
 checks, rejects invalid immutable artifact inputs, pulls the supplied app and
 Nginx digests, and checks their OCI revision labels. With `DEPLOY_HOST`, it
 uses SSH to fetch the supplied revision and securely execute that revision's
-`scripts/deploy/remote-deploy.sh`. The script preserves the previous exact
-revision, digest references, and `.env`, deploys with Compose readiness checks,
-and runs the exact revision's internal health verifier against `/api/health`
-inside the app container.
-
-If candidate readiness or the internal exact-revision gate fails, the same
-remote process restores the previous `.env` atomically, checks out the previous
-full revision, pulls its exact app and Nginx digests, and proves the restored
-revision's internal health again.
-The workflow still fails even after a successful restore, so the candidate is
-never reported as deployed. This is artifact/configuration rollback only: it
-does not reverse MySQL migrations or Directus metadata changes. A failed
-rollback emits a critical error and requires the separately approved recovery
-procedure in `deployment-reconciliation.md`.
+`scripts/deploy/remote-deploy.sh`. Staging uses Compose readiness checks and
+probes the exact revision inside the app container. Production uses the rolling
+path below. A failed release remains a failed workflow after a successful
+rollback. Database or Directus recovery has its own procedure in
+`deployment-reconciliation.md`.
 
 `npm run deploy:policy` mechanically rejects application migration commands,
 migration gate variables, and Directus schema/bootstrap mutation in both the
@@ -95,6 +86,29 @@ merged commit's OCI revision label, checks that the filesystem layers match,
 and deploys by the published digests. Missing or unmatched evidence, foreign
 forks and batched pushes use the full main pipeline. Production probes and
 rollback stay on the shared deploy path.
+
+## Rolling production deployment
+
+The existing Nginx keeps its listener throughout the release. The deployment
+starts the exact app image in the inactive slot and checks its revision and
+database readiness. It renders and syntax-checks the proxy configuration from
+the pinned Nginx artifact, then reloads Nginx so old workers can finish requests.
+It also retains the preceding release's hashed Next.js assets to serve pages
+opened before the switch.
+
+On first adoption the existing Directus callback name `app:3000` moves to a
+private Docker network shared with Nginx. The deploy checks that this route
+reaches the exact application revision. The first legacy app stops after the
+old proxy workers drain. Later releases keep the previous slot available and
+reuse it on the next deployment. An unsuccessful cutover restores the previous
+proxy configuration and verifies the previous revision.
+
+The rolling path reloads the configuration on the existing Nginx binary. A
+change to the Nginx runtime layers requires a separate maintenance procedure.
+Do not run a full Compose recreate against a checkout managed by the rolling
+workflow. If the deployment process is forcibly killed, check the exact revision
+at the origin and the revision in `.env` before retrying. The deployment refuses
+to proceed when they disagree.
 
 ## Runtime contract
 
