@@ -133,6 +133,33 @@ not prove any production deployment occurred.
 ## Verification commands
 
 ```bash
+./.codex/check quick
+./.codex/check plan
+./.codex/check changed
+./.codex/check full
+./.codex/check release-check
+```
+
+`quick` runs the workflow and ADR checks, lint and types. `plan` reports the
+local comparison with `origin/main`, including selected checks and images. Pass
+`--base origin/dev` for changes based on `dev`. `changed` adds hydration
+integration tests, Cypress with the disposable MySQL-backed app, or encrypted
+snapshot recovery according to that plan. Live integration against the
+disposable app is also available as `integration-live`. Cypress requires Docker
+and an installed Cypress binary. Snapshot recovery requires `age`. Run these
+presets in a development checkout using local settings.
+
+`full` runs the canonical `./.codex/verify` policy and content gate. `content`
+runs its content-only mode. `runtime` builds and checks the isolated JavaScript
+runtime. The npm scripts `check:quick` and `check:changed` are aliases.
+
+`release-check` uses authenticated GitHub CLI access, `jq` and HTTPS. It checks
+the CI/CD push run for current GitHub `main`, then confirms that its successful
+deployment serves that exact revision with a healthy database. It makes no
+production changes.
+
+
+```bash
 npm run type-check
 npm run lint
 npm run test:ci
