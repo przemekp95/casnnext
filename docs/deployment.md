@@ -8,11 +8,15 @@ deployment, published artifact, reachable service, or production acceptance.
 `.github/workflows/docker.yml` runs on pushes to `main` and `dev`, matching
 `v*` tags, and pull requests to `main` or `dev`.
 
-- The `test` job runs migrations in its MySQL test service, type checks, lint,
-  content checks, the root dependency audit policy, unit/integration/E2E tests.
+- The `quality` job runs the lifecycle-safe preflight, lint and quality policy.
+- The `test` job runs migrations in its MySQL test service along with type and
+  content checks, integration and E2E tests. `coverage` runs the unit suite.
+- `snapshot-roundtrip` rehearses encrypted export and restoration of synthetic
+  data. `dependency-audit` audits the root npm lockfile in parallel.
 - `directus-smoke` runs `npm run directus:smoke` with the pinned Directus image.
-- `build-and-push` waits for both jobs. Pull requests build app and Nginx images
-  without publishing; qualifying pushes publish their tags to GHCR.
+- `build-and-push` gates releases on all these checks and, for pull requests,
+  on the `pr-images` build. Same-repository PRs targeting `main` publish
+  candidate images as described below. Other PRs only build the images.
 - Directus is not built or published by this workflow. Compose uses the pinned
   upstream Directus image.
 

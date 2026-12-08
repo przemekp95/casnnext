@@ -12,7 +12,7 @@ const pr = { number: 12, merge_commit_sha: context.revision, merged_at: '2026-12
 const run = { id: 42, run_attempt: 2, path: '.github/workflows/docker.yml', event: 'pull_request',
   head_sha: pr.head.sha, head_repository: { full_name: context.repository }, conclusion: 'success',
   status: 'completed' };
-const jobs = ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip', 'pr-images', 'build-and-push']
+const jobs = ['quality', 'test', 'coverage', 'directus-smoke', 'snapshot-roundtrip', 'dependency-audit', 'pr-images', 'build-and-push']
   .map((name) => ({ name, status: 'completed', conclusion: 'success' }));
 const artifact = { run: '42', attempt: '2', pr: '12', head: pr.head.sha, base: context.before,
   tree: context.tree, checkout: sha('e'), app: digest, nginx: digest };
@@ -32,6 +32,7 @@ it('selects only the successful run for the same repository and merges the exact
   expect(resolve({ pulls: [{ ...pr, head: { ...pr.head, repo: { full_name: 'fork/casnnext' } } }] })).toEqual({});
   expect(resolve({ runs: [run, { ...run, id: 43, conclusion: 'failure' }] })).toEqual({});
   expect(resolve({ jobs: jobs.filter(({ name }) => name !== 'coverage') })).toEqual({});
+  expect(resolve({ jobs: jobs.filter(({ name }) => name !== 'dependency-audit') })).toEqual({});
   expect(resolve({ jobs: jobs.map((job) => ({ ...job, conclusion: job.name === 'test' ? 'skipped' : 'success' })) })).toEqual({});
   expect(resolve({ artifact: { ...artifact, tree: sha('f') } })).toEqual({});
   expect(resolve({ artifact: { ...artifact, base: sha('f') } })).toEqual({});
@@ -60,4 +61,22 @@ it('verifies the pinned ripgrep archive before using it and retains the Ubuntu f
   expect(step.run).toContain('sha256sum --check');
   expect(step.run.indexOf('sha256sum --check')).toBeLessThan(step.run.indexOf('tar -xzf'));
   expect(step.run).toContain('sudo apt-get update && sudo apt-get install --yes ripgrep');
+});
+
+it('keeps audit and encrypted recovery on the release gate without delaying integration setup', () => {
+  const { jobs } = parse(readFileSync('.github/workflows/docker.yml', 'utf8'));
+  const audit = jobs['dependency-audit'];
+  expect(audit.needs).toEqual(['quality', 'release-candidate']);
+  expect(audit.if).toBe(jobs.test.if);
+  expect(audit.steps.find(({ run }: { run?: string }) => run === 'npm run audit:policy').env.AUDIT_FAIL_ON_APP)
+    .toBe('high');
+  expect(jobs.test.steps.some(({ run }: { run?: string }) => run === 'npm run audit:policy')).toBe(false);
+  expect(jobs['build-and-push'].needs).toEqual(expect.arrayContaining(['dependency-audit', 'snapshot-roundtrip']));
+
+  const snapshot = jobs['snapshot-roundtrip'];
+  const install = snapshot.steps.find(({ name }: { name: string }) => name === 'Install snapshot dependencies').run;
+  expect(install).toContain('/age/releases/download/v1.3.1/');
+  expect(install).toContain('bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377');
+  expect(install.indexOf('sha256sum --check')).toBeLessThan(install.indexOf('tar -xzf'));
+  expect(snapshot.steps.at(-1).run).toContain('test/integration/snapshot/roundtrip.test.ts');
 });
