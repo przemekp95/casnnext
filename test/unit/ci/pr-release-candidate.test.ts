@@ -51,3 +51,13 @@ it('keeps forks read-only and both production paths subject to their own gates',
   expect(jobs['promote-pr-images'].if).toContain("needs.release-candidate.outputs.run != ''");
   expect(jobs.coverage.if).toContain("needs.release-candidate.outputs.run == ''");
 });
+
+it('verifies the pinned ripgrep archive before using it and retains the Ubuntu fallback', () => {
+  const { jobs } = parse(readFileSync('.github/workflows/docker.yml', 'utf8'));
+  const step = jobs.quality.steps.find(({ name }: { name: string }) => name === 'Install ripgrep');
+  expect(step.run).toContain('/ripgrep/releases/download/15.1.0/');
+  expect(step.run).toContain('1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599');
+  expect(step.run).toContain('sha256sum --check');
+  expect(step.run.indexOf('sha256sum --check')).toBeLessThan(step.run.indexOf('tar -xzf'));
+  expect(step.run).toContain('sudo apt-get update && sudo apt-get install --yes ripgrep');
+});

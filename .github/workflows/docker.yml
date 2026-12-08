@@ -31,7 +31,20 @@ jobs:
           cache: 'npm'
 
       - name: Install ripgrep
-        run: sudo apt-get update && sudo apt-get install --yes ripgrep
+        run: |-
+          if ! command -v rg >/dev/null; then
+            tool_dir="$(mktemp -d "$RUNNER_TEMP/ripgrep.XXXXXX")"
+            archive="$tool_dir/ripgrep.tar.gz"
+            if curl --proto '=https' --retry 2 --max-time 25 -fsSLo "$archive" \
+              https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz; then
+              printf '%s  %s\n' '1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599' "$archive" | sha256sum --check
+              tar -xzf "$archive" --directory "$tool_dir" --strip-components=1 ripgrep-15.1.0-x86_64-unknown-linux-musl/rg
+              "$tool_dir/rg" --version
+              printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
+            else
+              sudo apt-get update && sudo apt-get install --yes ripgrep
+            fi
+          fi
 
       - name: Install immutable quality dependencies
         run: npm ci --ignore-scripts
