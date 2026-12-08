@@ -1,0 +1,157 @@
+name: Deploy immutable CASN release
+description: Validate, deploy and verify the exact CASN application and Nginx artifacts.
+inputs:
+  registry_password:
+    description: Read access to the build's container images.
+  deploy_key:
+    description: SSH key used by the configured deployment account.
+  ghcr_token:
+    description: Read access to GHCR for the remote Docker host.
+runs:
+  using: composite
+  steps:
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ inputs.registry_password }}
+
+    - name: Validate immutable deployment artifacts
+      shell: bash
+      run: |
+        set -euo pipefail
+        validation_env="$(mktemp)"
+        trap 'rm -f "$validation_env"' EXIT
+        chmod 600 "$validation_env"
+        scripts/deploy/write-artifact-env.sh "$validation_env"
+
+        app_repository="ghcr.io/${GITHUB_REPOSITORY,,}@sha256:"
+        nginx_repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/casn-nginx@sha256:"
+        if [[ "$APP_IMAGE" != "$app_repository"* ]]; then
+          echo 'APP_IMAGE does not belong to the application repository.' >&2
+          exit 1
+        fi
+        if [[ "$NGINX_IMAGE" != "$nginx_repository"* ]]; then
+          echo 'NGINX_IMAGE does not belong to the nginx repository.' >&2
+          exit 1
+        fi
+
+        docker pull "$APP_IMAGE"
+        docker pull "$NGINX_IMAGE"
+
+        app_image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$APP_IMAGE")"
+        nginx_image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$NGINX_IMAGE")"
+        if [[ "$app_image_revision" != "$APP_REVISION" ]]; then
+          echo 'APP_REVISION does not match the app image OCI revision label.' >&2
+          exit 1
+        fi
+        if [[ "$nginx_image_revision" != "$APP_REVISION" ]]; then
+          echo 'APP_REVISION does not match the nginx image OCI revision label.' >&2
+          exit 1
+        fi
+
+    - name: Require current main and configured SSH for automatic production release
+      if: github.event_name == 'push'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -z "$DEPLOY_HOST" ]]; then
+          echo 'Production SSH is not configured.' >&2
+          exit 1
+        fi
+        read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
+        if [[ "$current_main" != "$APP_REVISION" ]]; then
+          echo 'A newer revision is available on main; refusing stale production deployment.' >&2
+          exit 1
+        fi
+
+    - name: Deploy via SSH
+      if: ${{ env.DEPLOY_HOST != '' }}
+      uses: appleboy/ssh-action@v1.0.3
+      env:
+        GHCR_TOKEN: ${{ inputs.ghcr_token }}
+      with:
+        host: ${{ env.DEPLOY_HOST }}
+        username: ${{ env.DEPLOY_USER }}
+        key: ${{ inputs.deploy_key }}
+        port: ${{ env.DEPLOY_PORT || 22 }}
+        envs: APP_IMAGE,NGINX_IMAGE,APP_REVISION,EXPECTED_APP_REVISION,GHCR_TOKEN,GHCR_USERNAME,DEPLOY_OPERATION,DEPLOY_PATH
+        script: |
+          set -eu
+          cd "$DEPLOY_PATH"
+
+          if [ "$DEPLOY_OPERATION" = "authenticate-only" ]; then
+            scripts/deploy/login-registry.sh
+            echo "Remote GHCR authentication completed; deployment intentionally skipped."
+            exit 0
+          fi
+
+          git fetch --depth=1 origin "$APP_REVISION"
+          remote_deploy_script="$(mktemp)"
+          health_verifier_script="$(mktemp)"
+          trap 'rm -f "$remote_deploy_script" "$health_verifier_script"' EXIT
+          git show "$APP_REVISION:scripts/deploy/remote-deploy.sh" >"$remote_deploy_script"
+          git show "$APP_REVISION:scripts/deploy/verify-health.sh" >"$health_verifier_script"
+          chmod 700 "$remote_deploy_script" "$health_verifier_script"
+          HEALTH_VERIFIER="$health_verifier_script" "$remote_deploy_script"
+
+    - name: Reject unimplemented Portainer-only deployment
+      if: ${{ env.PORTAINER_URL != '' && env.DEPLOY_HOST == '' }}
+      shell: bash
+      run: |
+        echo 'Portainer-only deployment cannot safely inject the validated immutable artifact environment.' >&2
+        exit 1
+
+    - name: Manual deployment notification
+      if: ${{ env.DEPLOY_HOST == '' && env.PORTAINER_URL == '' }}
+      shell: bash
+      run: |
+        echo "Deployment Ready!"
+        echo "Commit: $APP_REVISION"
+        echo "App image: $APP_IMAGE"
+        echo "Directus image: directus/directus:12.3.1@sha256:8978edf633ae28aa31464bb71c55300c94d8bc771ff3727b5fac485173283869"
+        echo "Nginx image: $NGINX_IMAGE"
+        echo ""
+        echo "Manual deployment steps:"
+        echo "1. Check out commit: $APP_REVISION"
+        echo '2. Authenticate to GHCR with a read:packages token via scripts/deploy/login-registry.sh'
+        echo '3. Preserve existing secrets and set APP_IMAGE, NGINX_IMAGE, and APP_REVISION in .env'
+        echo '4. Validate: docker compose --env-file .env -f docker-compose.portainer.yml config --quiet'
+        echo '5. Pull the exact app/nginx references printed above'
+        echo '6. Run the exact revision scripts/deploy/remote-deploy.sh with DEPLOY_PATH and HEALTH_VERIFIER=scripts/deploy/verify-health.sh'
+        echo '7. If the internal exact-revision gate fails, the script restores and verifies the previous immutable release'
+        echo '8. Independently verify the canonical public health JSON reports the exact deployed revision'
+
+    - name: Health check
+      if: ${{ env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != '' }}
+      uses: appleboy/ssh-action@v1.0.3
+      env:
+        APP_REVISION: ${{ env.APP_REVISION }}
+      with:
+        host: ${{ env.DEPLOY_HOST }}
+        username: ${{ env.DEPLOY_USER }}
+        key: ${{ inputs.deploy_key }}
+        port: ${{ env.DEPLOY_PORT || 22 }}
+        envs: APP_REVISION,DEPLOY_PATH
+        script: |
+          set -eu
+          cd "$DEPLOY_PATH"
+          scripts/deploy/verify-health.sh "$APP_REVISION"
+
+    - name: Verify public production revision
+      if: env.RELEASE_ENVIRONMENT == 'production' && env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        for _ in {1..5}; do
+          if curl --fail --silent --show-error --max-time 8 https://casn.pl/api/health \
+            | jq -e --arg revision "$APP_REVISION" \
+              '.status == "ready" and .database == "connected" and .revision == $revision' >/dev/null; then
+            echo "Public production is ready at $APP_REVISION"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo 'The expected revision did not pass the public health check.' >&2
+        exit 1

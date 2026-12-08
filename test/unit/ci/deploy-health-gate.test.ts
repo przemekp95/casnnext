@@ -85,17 +85,17 @@ describe("production deployment health gate", () => {
   });
 
   it("runs an internal revision health gate remotely after deployment without Bearer auth", () => {
-    const workflow = readFileSync(join(repositoryRoot, ".github/workflows/deploy.yml"), "utf8");
+    const workflow = readFileSync(join(repositoryRoot, ".github/actions/deploy-release/action.yml"), "utf8");
     const verifierSource = readFileSync(verifier, "utf8");
     const healthStep = workflow.slice(
-      workflow.indexOf("      - name: Health check"),
-      workflow.indexOf("      - name: Notify deployment status"),
+      workflow.indexOf("    - name: Health check"),
+      workflow.indexOf("    - name: Verify public production revision"),
     );
 
     expect(workflow).not.toContain("      - name: Validate health gate configuration");
     expect(healthStep).toContain("env.DEPLOY_HOST != ''");
     expect(healthStep).toContain("uses: appleboy/ssh-action@v1.0.3");
-    expect(healthStep).toContain("envs: APP_REVISION");
+    expect(healthStep).toContain("envs: APP_REVISION,DEPLOY_PATH");
     expect(healthStep).toContain('scripts/deploy/verify-health.sh "$APP_REVISION"');
     expect(healthStep).not.toContain("HEALTH_CHECK_URL");
     expect(healthStep).not.toMatch(/authorization|bearer/i);

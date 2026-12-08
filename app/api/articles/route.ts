@@ -3,6 +3,7 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { AppDataSource, isDatabaseConfigured } from "@/lib/db.server";
+import { getInitializedDataSource } from "@/lib/db.shared";
 import { AnalysisSchema } from "@/lib/entities";
 import { applyAuthorCanonicalOverrides } from "@/lib/server/author-overrides";
 
@@ -91,7 +92,7 @@ async function getLegacyArticles(): Promise<ArticleRow[]> {
   if (!isDatabaseConfigured()) return [];
   if (!AppDataSource) return [];
   if (!AppDataSource.isInitialized) {
-    await AppDataSource.initialize();
+    await getInitializedDataSource(AppDataSource);
   }
 
   if (typeof unstable_cache !== "undefined" && process.env.NODE_ENV !== "test") {

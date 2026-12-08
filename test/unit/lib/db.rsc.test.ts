@@ -22,11 +22,17 @@ function restoreEnv(snapshot: EnvSnapshot): void {
 async function loadRscDataSource() {
   jest.resetModules();
   const initialize = jest.fn().mockResolvedValue(undefined);
-  const DataSourceMock = jest.fn().mockImplementation((config) => ({
-    config,
-    isInitialized: false,
-    initialize,
-  }));
+  const DataSourceMock = jest.fn().mockImplementation((config) => {
+    const source = {
+      config,
+      isInitialized: false,
+      initialize: async () => {
+        await initialize();
+        source.isInitialized = true;
+      },
+    };
+    return source;
+  });
 
   jest.doMock('server-only', () => ({}));
   const EntitySchemaMock = jest.fn().mockImplementation((value) => value);
@@ -46,6 +52,20 @@ describe('lib/db.rsc explicit migration policy', () => {
     restoreEnv(originalEnv);
     jest.resetModules();
     jest.clearAllMocks();
+  });
+
+  it('shares one initialization across simultaneous reads and later requests', async () => {
+    process.env.DATABASE_URL = 'mysql://user:pass@localhost/casn_test';
+    const { mod, DataSourceMock, initialize } = await loadRscDataSource();
+    const [first, second] = await Promise.all([
+      mod.executeRscQuery(async (source) => source),
+      mod.executeRscQuery(async (source) => source),
+    ]);
+
+    expect(first).toBe(second);
+    expect(await mod.executeRscQuery(async (source) => source)).toBe(first);
+    expect(DataSourceMock).toHaveBeenCalledTimes(1);
+    expect(initialize).toHaveBeenCalledTimes(1);
   });
 
   it.each([

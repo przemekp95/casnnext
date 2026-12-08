@@ -176,6 +176,61 @@ function buildBodyText(contentMdx?: string | null): string {
   return cleaned.trim();
 }
 
+async function readAnalysisPage(limit: number, beforeId?: number) {
+  return executeRscQuery(async (dataSource) => {
+    const query = dataSource.getRepository(AnalysisSchema)
+      .createQueryBuilder("analysis")
+      .leftJoin("analysis.author", "author")
+      .select([
+        "analysis.id", "analysis.slug", "analysis.title", "analysis.publishedAt",
+        "author.id", "author.slug", "author.name",
+      ])
+      .where("analysis.publishedAt IS NOT NULL")
+      .orderBy("analysis.id", "DESC")
+      .limit(limit + 1);
+
+    if (beforeId !== undefined) query.andWhere("analysis.id < :beforeId", { beforeId });
+
+    const rows = await query.getRawMany<{
+      analysis_id: number;
+      analysis_slug: string;
+      analysis_title: string;
+      analysis_publishedAt: Date;
+      author_id: number | null;
+      author_slug: string | null;
+      author_name: string | null;
+    }>();
+    const items = rows.slice(0, limit).map((row) => ({
+      id: String(row.analysis_id),
+      slug: row.analysis_slug,
+      title: row.analysis_title,
+      publishedAt: toIsoDateValue(row.analysis_publishedAt),
+      author: row.author_id === null ? null : {
+        id: String(row.author_id),
+        slug: row.author_slug,
+        name: row.author_name,
+      },
+    }));
+
+    return { items, nextCursor: rows.length > limit ? items.at(-1)?.id : null };
+  });
+}
+
+// Cache only first pages. Arbitrary cursors must not generate unbounded cache keys.
+const getFirstAnalysisPage = typeof unstable_cache === "function"
+  ? unstable_cache(
+      (limit: number) => readAnalysisPage(limit),
+      ["analyses:summary-page"],
+      { tags: ANALYSIS_CACHE_TAGS, revalidate: 300 },
+    )
+  : readAnalysisPage;
+
+export function getAnalysisPage(limit: number, beforeId?: number) {
+  return beforeId !== undefined || process.env.NODE_ENV === "test"
+    ? readAnalysisPage(limit, beforeId)
+    : getFirstAnalysisPage(limit);
+}
+
 async function getAnalysesUncached(): Promise<AnalysisRow[]> {
   // Skip during build time
   if (isProductionBuildPhase()) {

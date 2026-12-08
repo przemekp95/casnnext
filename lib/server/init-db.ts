@@ -6,6 +6,7 @@ import 'server-only';
 export const runtime = "nodejs";
 
 import { AppDataSource } from '../db.server';
+import { getInitializedDataSource } from "@/lib/db.shared";
 import {
   BALCEROWSKI_CANONICAL_IMAGE,
   DOMANSKA_CANONICAL_IMAGE,
@@ -167,7 +168,7 @@ export async function initializeDatabase() {
         user: process.env.DB_USER || 'from DATABASE_URL'
       });
 
-      await AppDataSource.initialize();
+      await getInitializedDataSource(AppDataSource);
       console.log('Database connection established successfully');
 
       console.log('Database migrations require the explicit migration runner');

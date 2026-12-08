@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { jest } from '@jest/globals';
+import { NextRequest } from 'next/server';
 import type { AnalysisDetail, AnalysisRow } from '@/types/analysis';
 
 type AnalysesRoute = typeof import('@/app/api/analyses/route');
@@ -98,6 +99,13 @@ describe('Analyses API', () => {
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual([expect.objectContaining(analysisFixture)]);
+    });
+
+    it('rejects a limit above the maximum before querying the full export', async () => {
+      const request = new NextRequest('http://localhost:3000/api/analyses?limit=51');
+      const response = await withTestNextPhase(() => Reflect.apply(analysesRoute.GET, undefined, [request]));
+      expect(response.status).toBe(400);
+      expect(getAnalysesMock).not.toHaveBeenCalled();
     });
 
     it('returns the exact internal-server-error response when the query fails', async () => {

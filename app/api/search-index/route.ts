@@ -2,6 +2,7 @@ import matter from "gray-matter";
 import { NextResponse } from "next/server";
 import { stripMarkdown, createExcerpt } from "@/lib/searchUtils";
 import { AppDataSource, isDatabaseConfigured } from "@/lib/db.server";
+import { getInitializedDataSource } from "@/lib/db.shared";
 import { AnalysisSchema } from "@/lib/entities";
 import { AuthorEntity } from "@/lib/entities/Author";
 import { IsNull, Not } from "typeorm";
@@ -42,7 +43,7 @@ export async function GET() {
     }
 
     if (!AppDataSource.isInitialized) {
-      await AppDataSource.initialize();
+      await getInitializedDataSource(AppDataSource);
     }
 
     const analysisRepository = AppDataSource.getRepository(AnalysisSchema);

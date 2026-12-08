@@ -159,16 +159,28 @@ and the macOS-only optional fsevents package. A version change or a new package
 with lifecycle scripts must be reviewed and explicitly re-approved before
 `npm ci` can pass.
 
+## Analysis API
+
+`GET /api/analyses` returns the complete export array, including `bodyText`.
+`GET /api/analyses?limit=20` returns `{ items, nextCursor }` with the ID,
+slug, title, publication date and author summary of each published analysis.
+Pass `cursor=<nextCursor>` to continue in descending ID order. The default
+page size is 20 and the maximum is 50. A null cursor marks the final page.
+The snapshot tooling continues to use the export array without query parameters.
+
 ## CI and release boundaries
 
 `.github/workflows/docker.yml` runs application checks and the Directus smoke,
-then publishes app and Nginx images for qualifying pushes. It does not build a
-CASN Directus image. `.github/workflows/deploy.yml` is manual
-(`workflow_dispatch`) and requires immutable image digests plus a matching
-40-hex `app_revision`; it validates those inputs before an SSH deployment path.
-The SSH path requires public health verification and restores the previous
+then publishes app and Nginx images for qualifying pushes. On a successful
+push to `main`, CI passes both digests and the exact Git revision to the
+production job, which shares the release action with the manual workflow. Coverage and runtime tests
+run in parallel after the quality preflight. The manual workflow
+(`workflow_dispatch`) still runs its own checks and accepts explicit image
+digests and an exact revision for staging or recovery.
+The SSH path checks readiness before declaring the candidate healthy and restores the previous
 exact revision, image digests, and environment when candidate health fails. It
-does not automatically roll back database or Directus state.
+does not automatically roll back database or Directus state. Production CI
+then confirms the same revision through the public readiness endpoint.
 A GitHub Release is not deployment evidence. See
 [docs/docker-ghcr.md](docs/docker-ghcr.md) and
 [docs/deployment-reconciliation.md](docs/deployment-reconciliation.md).
