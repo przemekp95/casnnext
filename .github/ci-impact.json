@@ -1,0 +1,9 @@
+{
+  "documentation": ["README.md", "SECURITY.md", "docs/adr/"],
+  "rules": [
+    {"paths": ["app/", "components/", "posts/", "public/", "cypress/"], "checks": ["playwright", "integration"]},
+    {"paths": ["lib/", "types/", "scripts/", "server.ts", "server.cjs", "next.config.ts", "test/"], "checks": ["playwright", "integration"]},
+    {"paths": ["directus/", "migrations/", "docs/deployment.md"], "checks": ["playwright", "integration", "backup"]},
+    {"paths": ["nginx.conf"], "checks": ["integration"]}
+  ]
+}

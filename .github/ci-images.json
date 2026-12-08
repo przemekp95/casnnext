@@ -1,0 +1,6 @@
+{
+  "images": [
+    {"name": "app", "paths": ["app/", "components/", "posts/", "public/", "lib/", "types/", "scripts/", "server.ts", "server.cjs", "next.config.ts", "migrations/"], "context": ".", "dockerfile": "Dockerfile", "port": 3000, "health_path": "/api/health"},
+    {"name": "nginx", "paths": ["nginx.conf"], "context": ".", "dockerfile": "Dockerfile.nginx", "port": 8080, "health_path": "/nginx-health"}
+  ]
+}

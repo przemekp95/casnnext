@@ -61,6 +61,31 @@ jobs:
       - name: Enforce quality debt policy
         run: npm run quality:policy
 
+  impact:
+    needs: [quality]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Verify workflows and ADR structure
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          PATH="$(go env GOPATH)/bin:$PATH" ./.codex/check-pipeline
+
+      - id: plan
+        uses: ./.github/actions/classify-impact
+
   release-candidate:
     needs: [quality]
     runs-on: ubuntu-latest
@@ -93,7 +118,7 @@ jobs:
           fi
 
   pr-images:
-    needs: [quality]
+    needs: [quality, impact]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -150,6 +175,14 @@ jobs:
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             io.casn.git-tree=${{ steps.tree.outputs.tree }}
+
+      - name: Smoke-test selected Nginx candidate
+        if: github.event_name == 'pull_request' && contains(needs.impact.outputs.images, '"nginx"')
+        env:
+          SMOKE_DOCKERFILE: Dockerfile.nginx
+          SMOKE_PORT: '8080'
+          SMOKE_PATH: /nginx-health
+        run: bash .ci/docker-smoke.sh
 
       - name: Record candidate digest manifest
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'

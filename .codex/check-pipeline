@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+actionlint -shellcheck= .github/workflows/*.yml
+python3 -B .codex/check-adrs.py
