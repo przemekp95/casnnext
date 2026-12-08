@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly proxy=casn-nginx cms=casn-directus legacy=casn-app relay_network=casn-revalidation
+readonly proxy=casn-nginx cms=casn-directus legacy=casn-app relay=casn-webhook-proxy
 readonly config=/etc/nginx/nginx.conf
 readonly staged_config=/etc/nginx/casn-rollout.conf
 readonly previous_revision="$1"
@@ -10,7 +10,7 @@ umask 077
 exec 9>.casn-rollout.lock
 flock -w 5 9
 work="$(mktemp -d)"
-candidate_started=0 config_changed=0 cms_attached=0 legacy_stopped=0 checkout_changed=0 committed=0
+candidate_started=0 config_changed=0 relay_created=0 legacy_detached=0 checkout_changed=0 committed=0
 image_config_container=''
 
 reload_proxy() {
@@ -35,15 +35,11 @@ cleanup() {
   local status=$? recovered=1
   trap - EXIT HUP INT TERM
   if (( ! committed )); then
-    if (( legacy_stopped )); then
-      docker start "$legacy" >/dev/null || recovered=0
-      for _ in {1..15}; do
-        docker exec "$legacy" curl -fsS --max-time 2 http://127.0.0.1:3000/api/health >/dev/null 2>&1 && break
-        sleep 1
-      done
+    if (( legacy_detached )); then
+      docker network connect --alias app "$primary_network" "$legacy" || recovered=0
     fi
-    if (( cms_attached )); then
-      docker network disconnect "$relay_network" "$cms" || recovered=0
+    if (( relay_created && recovered )); then
+      docker rm -f "$relay" >/dev/null || recovered=0
     fi
     if (( config_changed )); then
       if reload_proxy "$work/previous.conf" && HEALTH_CHECK_ATTEMPTS=8 HEALTH_CHECK_INTERVAL_SECONDS=1 "$HEALTH_VERIFIER" "$previous_revision" proxy; then
@@ -85,6 +81,9 @@ trap 'exit 143' TERM
 
 compose_project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$proxy")"
 [[ "$compose_project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+primary_network="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$cms")"
+[[ "$primary_network" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+docker inspect -f '{{json .NetworkSettings.Networks}}' "$proxy" | jq -e --arg net "$primary_network" '.[$net].IPAddress | length > 0' >/dev/null
 compose=(docker compose --project-name "$compose_project" --env-file .env -f "$compose_file")
 for container in "$proxy" "$cms" "$legacy"; do
   [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$container")" == "$compose_project" ]]
@@ -144,29 +143,35 @@ reload_proxy "$work/candidate.conf"
 HEALTH_CHECK_ATTEMPTS=8 HEALTH_CHECK_INTERVAL_SECONDS=1 "$HEALTH_VERIFIER" "$APP_REVISION" proxy
 
 if [[ "$previous_app" == "$legacy" ]]; then
-  # Directus uses app:3000. Add a private network so this name can live on
-  # the existing Nginx without disconnecting any serving container.
-  if ! docker network inspect "$relay_network" >/dev/null 2>&1; then
-    docker network create --internal "$relay_network" >/dev/null
-  fi
-  [[ "$(docker network inspect -f '{{.Internal}}/{{.Driver}}' "$relay_network")" == true/bridge ]]
-  attached() {
-    [[ "$(docker inspect -f '{{with index .NetworkSettings.Networks "casn-revalidation"}}{{.NetworkID}}{{end}}' "$1")" != '' ]]
-  }
-  if ! attached "$proxy"; then
-    docker network connect --alias app "$relay_network" "$proxy"
-  fi
-  if ! attached "$cms"; then
-    cms_attached=1
-    docker network connect "$relay_network" "$cms"
-  fi
+  # Directus already calls app:3000 on this bridge. Stage the private relay
+  # before retiring the legacy endpoint that currently owns the same alias.
+  git show "$APP_REVISION:scripts/deploy/revalidation-nginx.conf" > "$work/relay.conf"
+  chmod 644 "$work/relay.conf"
+  docker create --name "$relay" --restart unless-stopped --network "$primary_network" \
+    --label io.casn.role=revalidation-proxy --entrypoint nginx \
+    "$NGINX_IMAGE" -c /tmp/casn-revalidation.conf -g 'daemon off;' >/dev/null
+  relay_created=1
+  docker cp "$work/relay.conf" "$relay:/tmp/casn-revalidation.conf"
+  docker start "$relay" >/dev/null
+  for attempt in {1..5}; do
+    relay_health="$(docker exec "$relay" wget -T 3 -qO- http://127.0.0.1:3000/api/health)" || relay_health=''
+    if jq -e --arg rev "$APP_REVISION" '.revision == $rev and .status == "ready" and .database == "connected"' <<< "$relay_health" >/dev/null; then
+      break
+    fi
+    [[ "$attempt" != 5 ]] || exit 1
+    sleep 0.3
+  done
+  docker network disconnect "$primary_network" "$relay"
+  docker network connect --alias app "$primary_network" "$relay"
   wait_for_drained_proxy
-  legacy_stopped=1
-  docker stop -t 10 "$legacy" >/dev/null
+  docker network disconnect "$primary_network" "$legacy"
+  legacy_detached=1
+else
+  [[ "$(docker inspect -f '{{index .Config.Labels "io.casn.role"}}' "$relay")" == revalidation-proxy ]]
 fi
 
 for attempt in {1..5}; do
-  relay_health="$(docker exec "$cms" node -e 'fetch("http://app:3000/api/health", {signal: AbortSignal.timeout(2500)}).then(r => r.text()).then(console.log).catch(() => process.exit(1))')" || relay_health=''
+  relay_health="$(docker exec "$cms" node -e 'fetch("http://app:3000/api/health", {signal: AbortSignal.timeout(2500)}).then(r => r.text()).then(console.log).catch(error => {console.error(error.cause?.code || error.name); process.exit(1)})')" || relay_health=''
   if jq -e --arg rev "$APP_REVISION" '.revision == $rev and .status == "ready" and .database == "connected"' <<< "$relay_health" >/dev/null; then
     break
   fi
@@ -181,6 +186,9 @@ checkout_changed=1
 git checkout --detach "$APP_REVISION"
 scripts/deploy/write-artifact-env.sh .env
 committed=1
+if (( legacy_detached )); then
+  docker stop -t 0 "$legacy" >/dev/null || echo 'The retired application is detached from the production bridge.' >&2
+fi
 older_assets="$(sed -nE 's|^            root /tmp/(casn-static-[0-9a-f]{40})/;$|\1|p' "$work/previous.conf")"
 docker exec "$proxy" sh -c '
   for directory in /tmp/casn-static-*; do
