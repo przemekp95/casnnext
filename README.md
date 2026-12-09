@@ -218,4 +218,10 @@ A GitHub Release is not deployment evidence. See
 
 The shared impact plan distinguishes app, CMS and database changes from the Nginx image. Candidate manifests continue to require both digests before production promotion. The plan selects a standalone Nginx readiness probe when that image is affected. Existing integration, snapshot recovery and dependency audit checks remain in the release pipeline.
 
-Install actionlint to run the local policy gate. The timing report follows the main CI/CD run through the production job and its deployed revision verification.
+Install actionlint to run the local policy gate. Once a PR is ready for release,
+select **Enable auto-merge** with squash merging. GitHub waits for the required
+checks before merging. Changes to the PR or its base can affect merge readiness.
+
+The timing report shows the time from opening the PR to merge, green `main`,
+and the end of the production smoke check for the exact deployed revision.
+The delivery goal is under 10 minutes from PR opening to production smoke.
