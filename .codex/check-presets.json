@@ -1,0 +1,18 @@
+{
+  "quick": [
+    ["./.codex/check-pipeline"],
+    ["npm", "run", "lint"],
+    ["npm", "run", "type-check"]
+  ],
+  "checks": {
+    "playwright": [["bash", "scripts/ci/with-disposable-app.sh", "npm", "run", "test:e2e"]],
+    "integration": [["npm", "run", "test:integration:hydration"]],
+    "backup": [["npm", "run", "test:ci", "--", "--runTestsByPath", "test/integration/snapshot/roundtrip.test.ts"]]
+  },
+  "presets": {
+    "content": [["./.codex/verify", "--content"]],
+    "runtime": [["npm", "run", "build:runtime"], ["npm", "run", "runtime:policy"]],
+    "integration-live": [["bash", "scripts/ci/with-disposable-app.sh", "npm", "run", "test:integration:live"]],
+    "release-check": [["./.codex/release-check"]]
+  }
+}

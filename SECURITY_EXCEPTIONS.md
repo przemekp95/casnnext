@@ -2,20 +2,12 @@
 
 ## Current status
 
-There are **no active approved exceptions** for the current root application
-lockfile. The source-checked command
+There are **no active approved exceptions** for the root application lockfile.
 
-```bash
-npm audit --package-lock-only
-```
-
-currently reports zero vulnerabilities across the complete dependency tree, so
-`npm run audit:policy` passes its `info` threshold. The remediation pins `next`
-and `eslint-config-next` to 16.3.3, `next-auth` to 4.24.15, TypeORM to 0.3.31,
-Cypress to 15.21.1, Jest to 30.4.2, and `jest-environment-jsdom` to 30.4.1.
-Unused Lighthouse and `eslint-plugin-boundaries` dependencies were removed.
-Compatible transitive packages were refreshed within their declared ranges;
-the result does not rely on a risk exception or a forced audit fix.
+`npm run audit:policy` checks the complete dependency tree, including
+development and optional dependencies. Its default threshold is `info`.
+The GitHub Actions test job sets the blocking threshold to `high`.
+Run the audit against the current lockfile for the latest results.
 
 ## Historical, read-only records
 
