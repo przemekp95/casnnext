@@ -1,4 +1,6 @@
 const targetSeconds = 600;
+const productionJobs = new Set(['deploy-production', 'deploy-promoted']);
+const productionSmoke = 'Deploy and verify immutable release';
 
 function duration(seconds) {
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
@@ -31,36 +33,47 @@ module.exports = async function reportPrMain({ github, context, core }) {
   const jobs = await github.paginate('GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs', {
     owner, repo, run_id: run.id, attempt_number: run.run_attempt,
   });
-  const completed = jobs
-    .filter(job => job.conclusion !== 'skipped' && job.completed_at)
-    .map(job => Date.parse(job.completed_at));
-  const finishedAt = Math.max(...completed);
-  const startedAt = Date.parse(pull.created_at);
+  const greenAt = Math.max(...jobs
+    .filter(job => job.conclusion === 'success' && !productionJobs.has(job.name))
+    .map(job => Date.parse(job.completed_at)));
+  const verifiedReleases = jobs
+    .filter(job => job.conclusion === 'success' && productionJobs.has(job.name))
+    .flatMap(job => (job.steps ?? []).filter(step =>
+      step.name === productionSmoke && step.conclusion === 'success'
+    ));
+  if (verifiedReleases.length !== 1) {
+    const message = `PR #${pull.number} has no successful production smoke that can be uniquely identified.`;
+    core.warning(message);
+    await core.summary.addRaw(message).write();
+    return;
+  }
+
+  const smokeAt = Date.parse(verifiedReleases[0].completed_at);
+  const openedAt = Date.parse(pull.created_at);
   const mergedAt = Date.parse(pull.merged_at);
-  if (!(startedAt <= mergedAt && mergedAt <= finishedAt) || !Number.isFinite(finishedAt)) {
+  if (!(openedAt <= mergedAt && mergedAt <= greenAt && mergedAt <= smokeAt)) {
     const message = `PR #${pull.number} has incomplete or inconsistent timing data.`;
     core.warning(message);
     await core.summary.addRaw(message).write();
     return;
   }
 
-  const untilMerge = (mergedAt - startedAt) / 1000;
-  const afterMerge = (finishedAt - mergedAt) / 1000;
-  const total = untilMerge + afterMerge;
-  const result = total <= targetSeconds ? 'Within goal' : 'Over goal';
-  if (total > targetSeconds) {
-    core.warning(`PR #${pull.number} took ${duration(total)} to reach green, above the 10-minute goal.`);
+  const total = (smokeAt - openedAt) / 1000;
+  const withinGoal = total < targetSeconds;
+  if (!withinGoal) {
+    core.warning(`PR #${pull.number} took ${duration(total)} to finish production smoke, missing the under-10-minute goal.`);
   }
 
   await core.summary.addRaw([
-    `## PR #${pull.number} to green on \`${run.head_branch}\``,
+    `## PR #${pull.number} to production smoke on \`${run.head_branch}\``,
     '',
     '| Phase | Duration |',
     '| --- | ---: |',
-    `| PR opened → merge | ${duration(untilMerge)} |`,
-    `| Merge → green | ${duration(afterMerge)} |`,
-    `| Total | ${duration(total)} |`,
+    `| PR opened → merge | ${duration((mergedAt - openedAt) / 1000)} |`,
+    `| PR opened → green main | ${duration((greenAt - openedAt) / 1000)} |`,
+    `| Merge → production smoke | ${duration((smokeAt - mergedAt) / 1000)} |`,
+    `| PR opened → production smoke | ${duration(total)} |`,
     '',
-    `**${result}** · Goal: 10m 00s · CI attempt: ${run.run_attempt}`,
+    `**${withinGoal ? 'Within goal' : 'Over goal'}** · Goal: under 10m 00s · CI attempt: ${run.run_attempt}`,
   ].join('\n')).write();
 };
