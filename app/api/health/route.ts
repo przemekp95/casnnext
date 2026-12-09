@@ -1,4 +1,5 @@
 import { AppDataSource, isDatabaseConfigured } from '@/lib/db.server';
+import { getInitializedDataSource } from "@/lib/db.shared";
 import { NextResponse } from 'next/server';
 
 export async function GET() {
@@ -11,7 +12,7 @@ export async function GET() {
 
   try {
     if (!AppDataSource.isInitialized) {
-      await AppDataSource.initialize();
+      await getInitializedDataSource(AppDataSource);
     }
 
     await AppDataSource.query('SELECT 1');

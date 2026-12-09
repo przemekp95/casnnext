@@ -4,7 +4,6 @@ import { AnalysisSchema } from "./entities/Analysis";
 import { IssueCollectionSchema } from "./entities/IssueCollection";
 import { InitialSetup1736424470000 } from "../migrations/1736424470000-InitialSetup";
 import { AddCmsReadModel1736424470002 } from "../migrations/1736424470002-AddCmsReadModel";
-import { shouldRunDatabaseMigrations } from "./server/migration-policy";
 
 const isProduction = process.env.NODE_ENV === "production";
 const isTest = process.env.NODE_ENV === "test";
@@ -75,7 +74,7 @@ function getDataSource(): DataSource | null {
       ...dbConfig,
       entities: [AuthorSchema, AnalysisSchema, IssueCollectionSchema],
       migrations: [InitialSetup1736424470000, AddCmsReadModel1736424470002],
-      migrationsRun: shouldRunDatabaseMigrations(process.env),
+      migrationsRun: false,
       subscribers: [],
     });
   }
@@ -86,6 +85,19 @@ function getDataSource(): DataSource | null {
 export const AppDataSource = getDataSource();
 
 export const isDatabaseConfigured = () => hasDatabaseConfig;
+
+let initializing: Promise<DataSource> | undefined;
+
+export async function getInitializedDataSource(dataSource = getDataSource()): Promise<DataSource> {
+  if (!dataSource) throw new Error("Database not configured");
+  if (initializing) return initializing;
+  if (dataSource.isInitialized) return dataSource;
+
+  initializing = dataSource.initialize().then(() => dataSource).finally(() => {
+    initializing = undefined;
+  });
+  return initializing;
+}
 
 export const query = async (sql: string, params?: unknown[]): Promise<unknown[]> => {
   if (process.env.NODE_ENV !== "test") {

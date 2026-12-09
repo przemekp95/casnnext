@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { AppDataSource } from '../db.server';
+import { getInitializedDataSource } from "@/lib/db.shared";
 import {
   BALCEROWSKI_CANONICAL_IMAGE,
   DOMANSKA_CANONICAL_IMAGE,
@@ -105,7 +106,7 @@ export async function initDatabase() {
 
   console.log('[DB] Initializing database…');
 
-  await AppDataSource.initialize();
+  await getInitializedDataSource(AppDataSource);
   await enforceAuthorCanonicalOverrides();
 
   console.log('[DB] Database initialized');

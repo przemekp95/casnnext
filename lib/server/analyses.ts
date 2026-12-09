@@ -3,6 +3,8 @@ import 'server-only';
 import { unstable_cache } from "next/cache";
 import { executeRscQuery } from "../db.rsc";
 import { AnalysisSchema } from "../entities";
+import type { AnalysisEntity } from "../entities/Analysis";
+import type { AuthorEntity } from "../entities/Author";
 import { AnalysisRow, AnalysisDetail } from "../../types/analysis";
 import { applyAuthorCanonicalOverrides } from "@/lib/server/author-overrides";
 import { createExcerpt, stripMarkdown } from "@/lib/searchUtils";
@@ -109,6 +111,15 @@ const mockAnalysisDetails: Record<string, AnalysisDetail> = {
 const ANALYSIS_LIST_CACHE_KEY = ["analyses:list"];
 const ANALYSIS_DETAIL_CACHE_KEY = ["analyses:detail"];
 const ANALYSIS_CACHE_TAGS = ["analyses", "articles", "authors"];
+type AnalysisAuthorProjection = Pick<AuthorEntity, "id" | "slug" | "name" | "img" | "bio">;
+type AnalysisWithAuthorProjection = Omit<AnalysisEntity, "author"> & {
+  author?: AnalysisAuthorProjection | null;
+};
+
+function errorMessage(value: unknown): string {
+  return value instanceof Error ? value.message : String(value);
+}
+
 const isProductionBuildPhase = (): boolean =>
   process.env.NEXT_PHASE === "phase-production-build";
 
@@ -165,6 +176,61 @@ function buildBodyText(contentMdx?: string | null): string {
   return cleaned.trim();
 }
 
+async function readAnalysisPage(limit: number, beforeId?: number) {
+  return executeRscQuery(async (dataSource) => {
+    const query = dataSource.getRepository(AnalysisSchema)
+      .createQueryBuilder("analysis")
+      .leftJoin("analysis.author", "author")
+      .select([
+        "analysis.id", "analysis.slug", "analysis.title", "analysis.publishedAt",
+        "author.id", "author.slug", "author.name",
+      ])
+      .where("analysis.publishedAt IS NOT NULL")
+      .orderBy("analysis.id", "DESC")
+      .limit(limit + 1);
+
+    if (beforeId !== undefined) query.andWhere("analysis.id < :beforeId", { beforeId });
+
+    const rows = await query.getRawMany<{
+      analysis_id: number;
+      analysis_slug: string;
+      analysis_title: string;
+      analysis_publishedAt: Date;
+      author_id: number | null;
+      author_slug: string | null;
+      author_name: string | null;
+    }>();
+    const items = rows.slice(0, limit).map((row) => ({
+      id: String(row.analysis_id),
+      slug: row.analysis_slug,
+      title: row.analysis_title,
+      publishedAt: toIsoDateValue(row.analysis_publishedAt),
+      author: row.author_id === null ? null : {
+        id: String(row.author_id),
+        slug: row.author_slug,
+        name: row.author_name,
+      },
+    }));
+
+    return { items, nextCursor: rows.length > limit ? items.at(-1)?.id : null };
+  });
+}
+
+// Cache only first pages. Arbitrary cursors must not generate unbounded cache keys.
+const getFirstAnalysisPage = typeof unstable_cache === "function"
+  ? unstable_cache(
+      (limit: number) => readAnalysisPage(limit),
+      ["analyses:summary-page"],
+      { tags: ANALYSIS_CACHE_TAGS, revalidate: 300 },
+    )
+  : readAnalysisPage;
+
+export function getAnalysisPage(limit: number, beforeId?: number) {
+  return beforeId !== undefined || process.env.NODE_ENV === "test"
+    ? readAnalysisPage(limit, beforeId)
+    : getFirstAnalysisPage(limit);
+}
+
 async function getAnalysesUncached(): Promise<AnalysisRow[]> {
   // Skip during build time
   if (isProductionBuildPhase()) {
@@ -174,7 +240,7 @@ async function getAnalysesUncached(): Promise<AnalysisRow[]> {
   try {
     return await executeRscQuery(async (dataSource) => {
       const analysisRepository = dataSource.getRepository(AnalysisSchema);
-      const analyses = await analysisRepository.find({
+      const analyses = (await analysisRepository.find({
         relations: {
           author: true,
         },
@@ -182,11 +248,10 @@ async function getAnalysesUncached(): Promise<AnalysisRow[]> {
           publishedAt: Not(IsNull()),
         },
         order: { publishedAt: 'DESC', id: 'DESC' },
-      });
+      })) as AnalysisWithAuthorProjection[];
 
       // Transform to UI-friendly format
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = analyses.map((analysis: any) => ({
+      const result = analyses.map((analysis) => ({
         id: String(analysis.id),
         title: String(analysis.title),
         slug: String(analysis.slug),
@@ -219,7 +284,7 @@ async function getAnalysesUncached(): Promise<AnalysisRow[]> {
       }));
     });
   } catch (error) {
-    console.warn('Database not available for getAnalyses(), using mock data:', error);
+    console.warn('Database not available for getAnalyses(), using mock data:', errorMessage(error));
     return mockAnalyses.map((analysis) => ({
       ...analysis,
       publishedAt: analysis.publishedAt ?? "",
@@ -243,7 +308,7 @@ async function getAnalysisBySlugUncached(slug: string): Promise<AnalysisDetail |
     return await executeRscQuery(async (dataSource) => {
       const analysisRepository = dataSource.getRepository(AnalysisSchema);
 
-      const analysis = await analysisRepository.findOne({
+      const analysis = (await analysisRepository.findOne({
         where: {
           slug,
           publishedAt: Not(IsNull()),
@@ -251,15 +316,14 @@ async function getAnalysisBySlugUncached(slug: string): Promise<AnalysisDetail |
         relations: {
           author: true,
         },
-      });
+      })) as AnalysisWithAuthorProjection | null;
 
       if (!analysis) {
         return null;
       }
 
       // Transform to UI-friendly format
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const author = (analysis as any).author;
+      const author = analysis.author;
       return {
         id: String(analysis.id),
         title: analysis.title,
@@ -282,7 +346,7 @@ async function getAnalysisBySlugUncached(slug: string): Promise<AnalysisDetail |
       };
     });
   } catch (error) {
-    console.warn('Database not available for getAnalysisBySlug(), using mock data:', error);
+    console.warn('Database not available for getAnalysisBySlug(), using mock data:', errorMessage(error));
     const detail = mockAnalysisDetails[slug];
     if (!detail) return null;
     return {
