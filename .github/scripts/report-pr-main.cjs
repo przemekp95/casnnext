@@ -34,6 +34,25 @@ async function firstIntegrationPull(github, coordinates, release, branch, reposi
   return first;
 }
 
+async function companionOrigin(github, coordinates, release, branch, repository, number) {
+  if (release.head.repo?.full_name.toLowerCase() !== repository) return undefined;
+
+  const { data: pull } = await github.rest.pulls.get({ ...coordinates, pull_number: number });
+  const openedAt = Date.parse(pull.created_at);
+  const mergedAt = Date.parse(pull.merged_at);
+  if (pull.number !== number || pull.base.ref !== branch ||
+      pull.base.repo.full_name.toLowerCase() !== repository || !pull.merge_commit_sha ||
+      !(openedAt <= Date.parse(release.created_at) && openedAt <= mergedAt &&
+        mergedAt <= Date.parse(release.merged_at))) return undefined;
+
+  const [integration, production] = await Promise.all([
+    github.rest.git.getCommit({ ...coordinates, commit_sha: pull.merge_commit_sha }),
+    github.rest.git.getCommit({ ...coordinates, commit_sha: release.merge_commit_sha }),
+  ]);
+  if (integration.data.tree.sha !== production.data.tree.sha) return undefined;
+  return pull;
+}
+
 module.exports = async function reportPrMain({ github, context, core, integrationBranch = 'dev' }) {
   const run = context.payload.workflow_run;
   const { owner, repo } = context.repo;
@@ -59,9 +78,13 @@ module.exports = async function reportPrMain({ github, context, core, integratio
   }
 
   let origin = pull;
-  const usesIntegrationBranch = pull.head?.ref === integrationBranch;
+  const companion = /^release\/dev-([1-9][0-9]*)$/.exec(pull.head?.ref ?? '');
+  const usesIntegrationBranch = pull.head?.ref === integrationBranch || Boolean(companion);
   if (usesIntegrationBranch) {
-    origin = await firstIntegrationPull(github, { owner, repo }, pull, integrationBranch, repository);
+    const coordinates = { owner, repo };
+    origin = companion
+      ? await companionOrigin(github, coordinates, pull, integrationBranch, repository, Number(companion[1]))
+      : await firstIntegrationPull(github, coordinates, pull, integrationBranch, repository);
     if (!origin) {
       const message = `PR #${pull.number}: First ${integrationBranch} PR unconfirmed. Delivery time is incomplete.`;
       core.warning(message);

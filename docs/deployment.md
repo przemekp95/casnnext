@@ -87,6 +87,38 @@ and deploys by the published digests. Missing or unmatched evidence, foreign
 forks and batched pushes use the full main pipeline. Production probes and
 rollback stay on the shared deploy path.
 
+## Delivery through dev
+
+Both protected branches use squash merges. Their current trees can therefore
+match even when their commit histories diverge. Before preparing a feature
+release, fetch both refs and check that their trees match:
+
+```bash
+git fetch origin main dev
+git diff --exit-code origin/main origin/dev
+```
+
+If they differ, inspect the unpublished changes on dev. When dev is confirmed
+to be an older published tree, open a sync PR to dev that uses the current
+main tree and keeps the existing dev tip as its parent. The normal branch
+checks apply. If dev contains unpublished work, reconcile it explicitly before
+opening a promotion. Never choose a side automatically to resolve conflicts.
+
+Open the feature PR to dev first. Create a companion branch from current main
+with the same reviewed changes. Check that the two candidate trees match.
+Name the companion branch `release/dev-N`, where `N` is the feature PR number,
+and open a draft PR to main. Both PRs run the required checks in parallel.
+After dev merges, fetch again and verify that the current dev tree equals the
+companion tree and that main still equals the base the candidate was tested
+against. Then mark the companion ready and let the existing main checks and
+rules govern its merge. If either comparison fails, update the candidate and
+rerun its checks before promoting.
+
+CI on main promotes the verified image digests by the regular release path.
+The timing report uses the feature PR's opening time only after checking that
+it merged to dev first and that the two merged trees match. The under-ten-minute
+goal includes both merges and the production smoke.
+
 ## Rolling production deployment
 
 The existing Nginx keeps its listener throughout the release. The deployment
