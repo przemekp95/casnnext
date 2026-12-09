@@ -23,11 +23,18 @@ function rollout(smokeAt) {
   };
 }
 
-async function run(jobs) {
+async function run(jobs, { release = pull, commits = [], associated = {}, integrationBranch } = {}) {
   const warnings = [];
   let summary;
   await report({
-    github: { paginate: async route => route.includes('/pulls') ? [pull] : jobs },
+    github: {
+      async paginate(route, { commit_sha }) {
+        if (route.endsWith('/jobs')) return jobs;
+        if (route.endsWith('/commits')) return commits.map(sha => ({ sha }));
+        return commit_sha === sha ? [release] : associated[commit_sha] ?? [];
+      },
+    },
+    integrationBranch,
     context: { repo: { owner, repo }, payload: { workflow_run: workflow } },
     core: {
       warning: message => warnings.push(message),
@@ -55,4 +62,57 @@ test('exactly ten minutes misses the under-ten-minute target', async () => {
   const { summary, warnings } = await run([quality, rollout('2026-01-01T10:10:00Z')]);
   assert.match(summary, /Over goal/);
   assert.match(warnings[0], /10m 00s/);
+});
+
+const devCommit = 'd'.repeat(40);
+const earlierCommit = 'e'.repeat(40);
+const release = { ...pull, head: { ...pull.base, ref: 'dev', sha: devCommit } };
+function devPull(number, commit, created_at, ref = 'dev') {
+  return {
+    ...pull, number, created_at, merge_commit_sha: commit,
+    merged_at: '2026-01-01T10:01:00Z',
+    base: { ...pull.base, ref },
+  };
+}
+
+test('uses the earliest included PR into dev and covers both green main and exact production smoke', async () => {
+  const { summary, warnings } = await run([quality, rollout('2026-01-01T10:08:00Z')], {
+    release, commits: [earlierCommit, devCommit],
+    associated: {
+      [earlierCommit]: [devPull(39, earlierCommit, '2026-01-01T09:58:00Z')],
+      [devCommit]: [devPull(40, devCommit, '2026-01-01T10:00:00Z')],
+    },
+  });
+  assert.match(summary, /First dev PR #39 · Release PR #42/);
+  assert.match(summary, /PR opened → green main \| 9m 00s/);
+  assert.match(summary, /PR opened → production smoke \| 10m 00s/);
+  assert.match(summary, /Over goal/);
+  assert.equal(warnings.length, 1);
+});
+
+test('flags missing attribution for a promotion PR instead of starting from that PR', async () => {
+  const { summary, warnings } = await run([quality, rollout('2026-01-01T10:08:00Z')], {
+    release, commits: [devCommit],
+    associated: { [devCommit]: [devPull(40, devCommit, '2026-01-01T10:00:00Z', 'other')] },
+  });
+  assert.match(summary, /First dev PR unconfirmed/);
+  assert.equal(warnings.length, 1);
+});
+
+test('honors a configured integration branch', async () => {
+  const { summary } = await run([quality, rollout('2026-01-01T10:08:00Z')], {
+    release: { ...release, head: { ...release.head, ref: 'integration' } },
+    integrationBranch: 'integration', commits: [devCommit],
+    associated: { [devCommit]: [devPull(40, devCommit, '2026-01-01T10:00:00Z', 'integration')] },
+  });
+  assert.match(summary, /First integration PR #40/);
+});
+
+test('cannot meet the goal when green main completes after the deadline and after smoke', async () => {
+  const { summary, warnings } = await run([
+    { ...quality, completed_at: '2026-01-01T10:10:01Z' },
+    rollout('2026-01-01T10:09:59Z'),
+  ]);
+  assert.match(summary, /Over goal/);
+  assert.match(warnings[0], /10m 01s/);
 });

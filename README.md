@@ -222,6 +222,10 @@ Install actionlint to run the local policy gate. Once a PR is ready for release,
 select **Enable auto-merge** with squash merging. GitHub waits for the required
 checks before merging. Changes to the PR or its base can affect merge readiness.
 
-The timing report shows the time from opening the PR to merge, green `main`,
-and the end of the production smoke check for the exact deployed revision.
-The delivery goal is under 10 minutes from PR opening to production smoke.
+For a release PR from `dev`, the clock starts when the earliest PR to `dev`
+included in the release was opened. A release PR directly to `main` starts
+its own clock.
+
+The timing report records merge, green `main`, and the end of the production
+smoke step that verifies the exact deployed revision. Both green `main` and
+the production smoke must finish in under 10 minutes from the same first PR.
