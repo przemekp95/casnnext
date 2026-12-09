@@ -23,11 +23,15 @@ function rollout(smokeAt) {
   };
 }
 
-async function run(jobs, { release = pull, commits = [], associated = {}, integrationBranch } = {}) {
+async function run(jobs, { release = pull, commits = [], associated = {}, integrationBranch, linkedPull, trees = {} } = {}) {
   const warnings = [];
   let summary;
   await report({
     github: {
+      rest: {
+        pulls: { get: async () => ({ data: linkedPull }) },
+        git: { getCommit: async ({ commit_sha }) => ({ data: { tree: { sha: trees[commit_sha] } } }) },
+      },
       async paginate(route, { commit_sha }) {
         if (route.endsWith('/jobs')) return jobs;
         if (route.endsWith('/commits')) return commits.map(sha => ({ sha }));
@@ -115,4 +119,30 @@ test('cannot meet the goal when green main completes after the deadline and afte
   ]);
   assert.match(summary, /Over goal/);
   assert.match(warnings[0], /10m 01s/);
+});
+
+const companion = { ...release, head: { ...release.head, ref: 'release/dev-40' } };
+const linkedPull = devPull(40, devCommit, '2026-01-01T09:59:00Z');
+const matchingTrees = { [sha]: 't'.repeat(40), [devCommit]: 't'.repeat(40) };
+
+test('starts a companion release at the linked dev PR when both final Git trees match', async () => {
+  const { summary, warnings } = await run([quality, rollout('2026-01-01T10:08:00Z')], {
+    release: companion, linkedPull, trees: matchingTrees,
+  });
+  assert.match(summary, /First dev PR #40 · Release PR #42/);
+  assert.match(summary, /PR opened → production smoke \| 9m 00s/);
+  assert.deepEqual(warnings, []);
+});
+
+test('rejects a companion when the merged dev tree differs or the dev PR merges after main', async () => {
+  for (const options of [
+    { linkedPull, trees: { ...matchingTrees, [devCommit]: 'u'.repeat(40) } },
+    { linkedPull: { ...linkedPull, merged_at: '2026-01-01T10:07:00Z' }, trees: matchingTrees },
+  ]) {
+    const { summary, warnings } = await run([quality, rollout('2026-01-01T10:08:00Z')], {
+      release: companion, ...options,
+    });
+    assert.match(summary, /First dev PR unconfirmed/);
+    assert.equal(warnings.length, 1);
+  }
 });
