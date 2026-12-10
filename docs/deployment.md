@@ -135,6 +135,12 @@ old proxy workers drain. Later releases keep the previous slot available and
 reuse it on the next deployment. An unsuccessful cutover restores the previous
 proxy configuration and verifies the previous revision.
 
+After a healthy rollout, local Docker image retention keeps the four newest
+artifacts per release repository, the configured digests, tagged images, and
+images used by any container. It removes older unused references in small
+batches only when their digest is still accessible in GHCR. Registry
+artifacts and Docker volumes are unaffected.
+
 The rolling path reloads the configuration on the existing Nginx binary. A
 change to the Nginx runtime layers requires a separate maintenance procedure.
 Do not run a full Compose recreate against a checkout managed by the rolling

@@ -199,4 +199,5 @@ docker exec "$proxy" sh -c '
     rm -rf -- "$directory"
   done
 ' sh "${asset_path##*/}" "$older_assets" || echo 'Old static cache cleanup can be retried on the next release.' >&2
+bash scripts/deploy/retain-release-images.sh --apply || echo 'Local image retention can be retried after the release.' >&2
 echo "Immutable deployment is healthy at revision $APP_REVISION. The Nginx listener stayed in place."
