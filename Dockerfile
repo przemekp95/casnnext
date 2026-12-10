@@ -30,6 +30,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Build Next.js application with optimized settings
 RUN npm run build
 
+# Turbopack build cache is not used by the production server.
+RUN rm -rf .next/cache/turbopack
+
 # Prune build-only dependencies before copying node_modules to runtime image
 RUN npm prune --omit=dev --omit=optional && npm cache clean --force
 

@@ -44,6 +44,7 @@ if "$DEPLOYMENT_MUTATION_CHECK" "$forbidden_fixture" >/dev/null 2>&1; then
 fi
 "$DEPLOYMENT_MUTATION_CHECK" "$REMOTE_DEPLOY" scripts/deploy/rolling-deploy.sh "$DEPLOY_ACTION" "$ssh_deploy_block"
 bash scripts/ci/rollout-nginx.test.sh
+bash scripts/ci/casn-image-retention.test.sh
 
 assert_single_assignment() {
   local key="$1"
