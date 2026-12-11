@@ -59,7 +59,6 @@ services:
       - ./directus/bootstrap.cjs:/directus/bootstrap.cjs:ro
       - ./directus/start.sh:/directus/start.sh:ro
       - ./directus/extensions/directus-extension-casn-field-guard:/directus/extensions/directus-extension-casn-field-guard:ro
-      - ./directus/extensions/directus-extension-casn-media:/directus/extensions/directus-extension-casn-media:ro
     command: ["sh", "/directus/start.sh"]
     healthcheck:
       test:

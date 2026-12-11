@@ -199,14 +199,17 @@ async function patchField(config, fetchImpl, token, collection, field, metadata)
   );
 }
 
-async function ensureMediaPublicationField(config, fetchImpl, token) {
+async function ensureMediaPublicationFields(config, fetchImpl, token) {
   const path = "/fields/directus_files";
   const { data: fields } = await requestJson(config, fetchImpl, path, {}, token);
-  if (fields.some(({ field }) => field === "casn_public")) return;
-
-  await requestJson(config, fetchImpl, path, {
-    method: "POST",
-    body: {
+  const desired = [
+    {
+      field: "casn_public_file",
+      type: "string",
+      schema: { max_length: 36, is_nullable: true },
+      meta: { hidden: true, readonly: true },
+    },
+    {
       field: "casn_public",
       type: "boolean",
       schema: { default_value: false, is_nullable: false },
@@ -217,7 +220,12 @@ async function ensureMediaPublicationField(config, fetchImpl, token) {
         note: "Publiczny adres zdjęcia: /cms/casn-media/<ID pliku>. Wyłącz, aby wycofać dostęp.",
       },
     },
-  }, token);
+  ];
+  for (const body of desired) {
+    if (!fields.some(({ field }) => field === body.field)) {
+      await requestJson(config, fetchImpl, path, { method: "POST", body }, token);
+    }
+  }
 }
 
 async function findOne(config, fetchImpl, token, path, filters) {
@@ -376,7 +384,7 @@ async function runBootstrap({
       await patchField(config, fetchImpl, token, collectionConfig.collection, field, metadata);
     }
   }
-  await ensureMediaPublicationField(config, fetchImpl, token);
+  await ensureMediaPublicationFields(config, fetchImpl, token);
   await ensureEditorAccess(config, fetchImpl, token);
   await ensureRevalidateFlow(config, fetchImpl, token);
   console.log("[directus-bootstrap] configuration complete");

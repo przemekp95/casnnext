@@ -582,7 +582,6 @@ docker run --detach \
   --volume "$DIRECTUS_UPLOADS_VOLUME_NAME:/directus/uploads" \
   --volume "$DIRECTUS_EXTENSIONS_VOLUME_NAME:/directus/extensions" \
   --volume "$repository_root/directus/extensions/directus-extension-casn-field-guard:/directus/extensions/directus-extension-casn-field-guard:ro" \
-  --volume "$repository_root/directus/extensions/directus-extension-casn-media:/directus/extensions/directus-extension-casn-media:ro" \
   --entrypoint /directus/start.sh \
   "$DIRECTUS_IMAGE" >/dev/null
 

@@ -91,6 +91,21 @@ describe("snapshot manifest", () => {
     }
   });
 
+  it("preserves a CASN public media path in the verified manifest", () => {
+    const inventory = validInventory();
+    const publicImagePath = "/cms/casn-media/11111111-1111-4111-8111-111111111111";
+    inventory.media.directus.representativePath = publicImagePath;
+    const fixture = prepareFixture(inventory);
+    try {
+      expect(runManifest("build", "--input", fixture.directory, "--output", fixture.manifest).status).toBe(0);
+      expect(runManifest("verify", "--manifest", fixture.manifest, "--payload-dir", fixture.directory).status).toBe(0);
+      const manifest = JSON.parse(readFileSync(fixture.manifest, "utf8"));
+      expect(manifest.media.directus.representativePath).toBe(publicImagePath);
+    } finally {
+      rmSync(fixture.directory, { recursive: true, force: true });
+    }
+  });
+
   it("rejects a payload changed after manifest creation", () => {
     const fixture = prepareFixture();
     try {
