@@ -1,3 +1,5 @@
+import type { AuthorNameFields } from "@/lib/entities/Author";
+
 type AuthorLike = {
   slug?: string | null;
   name?: string | null;
@@ -41,27 +43,40 @@ function hasAuthorToken(author: AuthorLike, token: string): boolean {
   return haystack.includes(token);
 }
 
+function formatAuthorSignature(fields: AuthorNameFields): string | undefined {
+  const firstName = fields.firstName?.trim();
+  const lastName = fields.lastName?.trim();
+  if (!firstName || !lastName) return undefined;
+
+  const title = fields.authorTitle?.trim().toLowerCase();
+  const suffix = fields.titleAfterName?.trim().replace(/^,\s*/, "");
+  const signature = [title, firstName, lastName].filter(Boolean).join(" ");
+  return suffix ? `${signature}, ${suffix}` : signature;
+}
+
 export function applyAuthorCanonicalOverrides<T extends AuthorLike>(
-  author: T
+  author: T,
+  fields: AuthorNameFields = {},
 ): T {
   const next = { ...author };
 
   next.name = normalizeAcademicTitleCase(next.name);
   next.displayName = normalizeAcademicTitleCase(next.displayName);
 
-  if (hasAuthorToken(next, "domanska")) {
-    next.name = DOMANSKA_CANONICAL_NAME;
-    next.displayName = DOMANSKA_CANONICAL_NAME;
-    next.img = DOMANSKA_CANONICAL_IMAGE;
-  }
+  const isDomanska = hasAuthorToken(next, "domanska");
+  if (isDomanska) next.img = DOMANSKA_CANONICAL_IMAGE;
 
   if (hasAuthorToken(next, "balcerowski")) {
     next.img = BALCEROWSKI_CANONICAL_IMAGE;
   }
 
-  if (hasAuthorToken(next, "masior")) {
-    next.name = MASIOR_CANONICAL_NAME;
-    next.displayName = MASIOR_CANONICAL_NAME;
+  const legacyOverride = isDomanska ? DOMANSKA_CANONICAL_NAME
+    : hasAuthorToken(next, "masior") ? MASIOR_CANONICAL_NAME : undefined;
+  const signature = formatAuthorSignature(fields) ?? legacyOverride ?? (next.displayName || next.name);
+
+  if (signature) {
+    next.name = signature;
+    if ("displayName" in author || legacyOverride) next.displayName = signature;
   }
 
   next.name = normalizeAcademicTitleCase(next.name);

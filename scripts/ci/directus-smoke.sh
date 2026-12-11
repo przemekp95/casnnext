@@ -591,7 +591,7 @@ wait_until "Directus ping and repository bootstrap marker" directus_bootstrap_is
 admin_token="$(login "$DIRECTUS_ADMIN_EMAIL" "$DIRECTUS_ADMIN_PASSWORD")"
 
 echo "Verifying managed collection metadata..."
-verify_collection_metadata Author person '{{displayName}}'
+verify_collection_metadata Author person '{{firstName}} {{lastName}}'
 verify_collection_metadata Analysis article '{{title}}'
 verify_collection_metadata IssueCollection folder '{{title}}'
 
@@ -655,19 +655,19 @@ expect_technical_field_forbidden \
   POST \
   /items/Author \
   "$editor_token" \
-  "$(jq -cn --arg slug "guard-author-${draft_suffix}" '{slug:$slug,name:"Guard",displayName:"Guard",strapiId:9001}')" \
+  "$(jq -cn --arg slug "guard-author-${draft_suffix}" '{slug:$slug,firstName:"Smoke",lastName:"Guard",strapiId:9001}')" \
   strapiId
 author_body="$(
   jq -cn \
     --arg slug "smoke-author-${draft_suffix}" \
-    '{slug:$slug,name:"Smoke Author",displayName:"Smoke Author",bio:"Disposable draft",publishedAt:null}'
+    '{slug:$slug,firstName:"Smoke",lastName:"Author",titleAfterName:"LL.M.",bio:"Disposable draft",publishedAt:null}'
 )"
 author_id="$(api_json POST /items/Author "$editor_token" "$author_body" | jq -er '.data.id')"
-verify_item_field Author "$author_id" displayName "Smoke Author"
+verify_item_field Author "$author_id" titleAfterName "LL.M."
 expect_technical_field_forbidden PATCH "/items/Author/${author_id}" "$editor_token" '{"sourceHash":"forbidden"}' sourceHash
 verify_technical_fields_null Author "$author_id"
-api_json PATCH "/items/Author/${author_id}" "$editor_token" '{"displayName":"Smoke Author Updated"}' >/dev/null
-verify_item_field Author "$author_id" displayName "Smoke Author Updated"
+api_json PATCH "/items/Author/${author_id}" "$editor_token" '{"lastName":"Updated"}' >/dev/null
+verify_item_field Author "$author_id" lastName "Updated"
 
 echo "Exercising editor CRUD with allowed Analysis fields and triggering create/update flow..."
 expect_technical_field_forbidden \

@@ -1,6 +1,13 @@
 import { EntitySchema } from 'typeorm';
 
-export interface AuthorEntity {
+export interface AuthorNameFields {
+  authorTitle?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  titleAfterName?: string | null;
+}
+
+export interface AuthorEntity extends AuthorNameFields {
   id: number;
   slug: string;
   name: string;
@@ -30,11 +37,17 @@ export const AuthorSchema = new EntitySchema<AuthorEntity>({
     name: {
       type: String,
       length: 255,
+      default: "",
     },
     displayName: {
       type: String,
       length: 255,
+      default: "",
     },
+    authorTitle: { type: String, length: 255, nullable: true },
+    firstName: { type: String, length: 255, nullable: true },
+    lastName: { type: String, length: 255, nullable: true },
+    titleAfterName: { type: String, length: 255, nullable: true },
     img: {
       type: String,
       length: 255,

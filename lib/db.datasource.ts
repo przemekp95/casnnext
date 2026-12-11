@@ -4,6 +4,7 @@ import { AnalysisSchema } from './entities/Analysis';
 import { IssueCollectionSchema } from './entities/IssueCollection';
 import { InitialSetup1736424470000 } from '../migrations/1736424470000-InitialSetup';
 import { AddCmsReadModel1736424470002 } from '../migrations/1736424470002-AddCmsReadModel';
+import { AddStructuredAuthorNames1736424470003 } from "../migrations/1736424470003-AddStructuredAuthorNames";
 
 const isProduction = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test';
@@ -77,6 +78,7 @@ const migrationDataSource = new DataSource({
   migrations: [
     InitialSetup1736424470000,
     AddCmsReadModel1736424470002,
+    AddStructuredAuthorNames1736424470003,
   ],
   subscribers: [],
 });

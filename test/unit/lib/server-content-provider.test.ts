@@ -68,6 +68,36 @@ describe("server DB content model behavior", () => {
     ]);
   });
 
+  it("uses structured names for author cards, profiles and analysis bylines", async () => {
+    const primary = {
+      id: 8, slug: "first", name: "Stary podpis", displayName: "Inny stary podpis",
+      authorTitle: "Dr hab.", firstName: "Zofia Anna", lastName: "Świetlik", titleAfterName: "LL.M.",
+    };
+    const secondary = { id: 9, slug: "second", name: "Zofia Szymański", displayName: "Zofia Szymański" };
+    const teammate = { id: 10, slug: "third", name: "Alicja Adamczyk, LL.M.", displayName: "Alicja Adamczyk, LL.M." };
+    const authorRepository = {
+      find: jest.fn().mockResolvedValue([primary, secondary, teammate]),
+      findOne: jest.fn().mockResolvedValue(primary),
+    };
+    const analysisRepository = {
+      find: jest.fn().mockResolvedValue([{ id: 41, slug: "analysis", title: "Analiza", authorId: 8, author: primary }]),
+      findOne: jest.fn().mockResolvedValue({ id: 41, slug: "analysis", title: "Analiza", author: primary }),
+    };
+    executeRscQueryMock.mockImplementation(async (queryFn) => queryFn({
+      getRepository: (entity: { options: { name: string } }) =>
+        entity.options.name === "Author" ? authorRepository : analysisRepository,
+    } as never));
+
+    const signature = "dr hab. Zofia Anna Świetlik, LL.M.";
+    const authors = await getAuthors();
+    expect(authors.map(({ slug }) => slug)).toEqual(["third", "second", "first"]);
+    expect(authors[2]).toMatchObject({ name: signature, displayName: signature });
+    expect(authors[2]).not.toHaveProperty("authorTitle");
+    expect((await getAuthorBySlug("first"))?.author.displayName).toBe(signature);
+    expect((await getAnalyses())[0]?.author?.name).toBe(signature);
+    expect((await getAnalysisBySlug("analysis"))?.author?.name).toBe(signature);
+  });
+
   it("returns author detail with only published analyses from the database", async () => {
     const authorRepo = {
       findOne: jest.fn().mockResolvedValue({
