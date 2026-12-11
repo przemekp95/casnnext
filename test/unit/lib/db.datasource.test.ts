@@ -62,7 +62,11 @@ describe('lib/db.datasource', () => {
     expect(config.database).toBe('casn_ci');
     expect(config.synchronize).toBe(false);
     expect(config.entities).toHaveLength(3);
-    expect(config.migrations).toHaveLength(2);
+    expect(config.migrations.map((migration: { name: string }) => migration.name)).toEqual([
+      'InitialSetup1736424470000',
+      'AddCmsReadModel1736424470002',
+      'AddStructuredAuthorNames1736424470003',
+    ]);
     expect(mod.default).toBeDefined();
   });
 

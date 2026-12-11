@@ -97,6 +97,21 @@ describe("/api/articles DB-backed read contract", () => {
     ]);
   });
 
+  it("exports the composed author signature with the existing response keys", async () => {
+    const queryBuilder = makeReadQueryBuilder([{
+      id: 7, title: "Analiza", slug: "analiza", authorId: 12, author_slug: "autor",
+      author_name: "", author_authorTitle: "dr", author_firstName: "Jan",
+      author_lastName: "Kowalski", author_titleAfterName: "LL.M.",
+    }]);
+    appDataSourceMock.getRepository.mockReturnValue({ createQueryBuilder: () => queryBuilder });
+
+    const response = await GET();
+    expect(await response.json()).toEqual([{
+      id: 7, title: "Analiza", slug: "analiza", authorId: 12,
+      author_slug: "autor", author_name: "dr Jan Kowalski, LL.M.",
+    }]);
+  });
+
   it("POST rejects a valid anonymous article without saving a repository record", async () => {
     const save = jest.fn().mockResolvedValue({ id: 77 });
     appDataSourceMock.getRepository.mockReturnValue({ save });

@@ -4,6 +4,7 @@ import { stripMarkdown, createExcerpt } from "@/lib/searchUtils";
 import { AppDataSource, isDatabaseConfigured } from "@/lib/db.server";
 import { getInitializedDataSource } from "@/lib/db.shared";
 import { AnalysisSchema } from "@/lib/entities";
+import { applyAuthorCanonicalOverrides } from "@/lib/server/author-overrides";
 import { AuthorEntity } from "@/lib/entities/Author";
 import { IsNull, Not } from "typeorm";
 
@@ -65,7 +66,10 @@ export async function GET() {
           ? matter(source)
           : { content: source };
         const title = analysis.title;
-        const author = (analysis.author as AuthorEntity)?.name || "Nieznany autor";
+        const profile = analysis.author as AuthorEntity | undefined;
+        const author = profile
+          ? applyAuthorCanonicalOverrides({ name: profile.displayName || profile.name, slug: profile.slug }, profile).name
+          : "Nieznany autor";
         const content = parsed.content || "";
         const cleanContent = stripMarkdown(content);
         const excerpt = createExcerpt(content, 200);

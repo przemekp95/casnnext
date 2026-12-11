@@ -16,13 +16,12 @@ type ArticleRow = {
   author_slug: string | null;
 };
 
-type ArticleRawRow = {
-  id: string;
-  title: string;
-  slug: string;
-  authorId: string | null;
-  author_name: string | null;
-  author_slug: string | null;
+type ArticleRawRow = ArticleRow & {
+  author_displayName?: string | null;
+  author_authorTitle?: string | null;
+  author_firstName?: string | null;
+  author_lastName?: string | null;
+  author_titleAfterName?: string | null;
 };
 
 function errorMessage(value: unknown): string {
@@ -75,56 +74,13 @@ function responseWithCache(payload: unknown, status = 200) {
   });
 }
 
-function normalizeArticleAuthor(row: ArticleRow): ArticleRow {
-  const normalized = applyAuthorCanonicalOverrides({
-    slug: row.author_slug,
-    name: row.author_name,
-    displayName: row.author_name,
-  });
-
-  return {
-    ...row,
-    author_name: normalized.displayName ?? normalized.name ?? row.author_name,
-  };
-}
-
-async function getLegacyArticles(): Promise<ArticleRow[]> {
-  if (!isDatabaseConfigured()) return [];
-  if (!AppDataSource) return [];
+async function readLegacyArticles(): Promise<ArticleRow[]> {
+  if (!isDatabaseConfigured() || !AppDataSource) return [];
   if (!AppDataSource.isInitialized) {
     await getInitializedDataSource(AppDataSource);
   }
 
-  if (typeof unstable_cache !== "undefined" && process.env.NODE_ENV !== "test") {
-    const getArticlesCached = unstable_cache(
-      async () => {
-        const analysisRepository = AppDataSource.getRepository(AnalysisSchema);
-        const data = await analysisRepository
-          .createQueryBuilder("analysis")
-          .leftJoin("Author", "author", "author.id = analysis.authorId")
-          .select([
-            "analysis.id AS id",
-            "analysis.title AS title",
-            "analysis.slug AS slug",
-            "analysis.authorId AS authorId",
-            "author.name as author_name",
-            "author.slug as author_slug",
-          ])
-          .where("analysis.publishedAt IS NOT NULL")
-          .orderBy("analysis.id", "DESC")
-          .getRawMany<ArticleRawRow>();
-
-        return data.map(toArticleResponse).map(normalizeArticleAuthor);
-      },
-      ["articles"],
-      { revalidate: 300, tags: ["articles"] }
-    );
-
-    return getArticlesCached();
-  }
-
-  const analysisRepository = AppDataSource.getRepository(AnalysisSchema);
-  const data = await analysisRepository
+  const data = await AppDataSource.getRepository(AnalysisSchema)
     .createQueryBuilder("analysis")
     .leftJoin("Author", "author", "author.id = analysis.authorId")
     .select([
@@ -132,15 +88,36 @@ async function getLegacyArticles(): Promise<ArticleRow[]> {
       "analysis.title AS title",
       "analysis.slug AS slug",
       "analysis.authorId AS authorId",
-      "author.name as author_name",
-      "author.slug as author_slug",
+      "author.name AS author_name",
+      "author.slug AS author_slug",
+      "author.displayName AS author_displayName",
+      "author.authorTitle AS author_authorTitle",
+      "author.firstName AS author_firstName",
+      "author.lastName AS author_lastName",
+      "author.titleAfterName AS author_titleAfterName",
     ])
     .where("analysis.publishedAt IS NOT NULL")
     .orderBy("analysis.id", "DESC")
     .getRawMany<ArticleRawRow>();
 
-  return data.map(toArticleResponse).map(normalizeArticleAuthor);
+  return data.map((record) => {
+    const row = toArticleResponse(record);
+    const author = applyAuthorCanonicalOverrides({
+      slug: row.author_slug,
+      name: record.author_displayName || row.author_name,
+    }, {
+      authorTitle: record.author_authorTitle,
+      firstName: record.author_firstName,
+      lastName: record.author_lastName,
+      titleAfterName: record.author_titleAfterName,
+    });
+    return { ...row, author_name: author.name ?? row.author_name };
+  });
 }
+
+const getLegacyArticles = typeof unstable_cache === "function" && process.env.NODE_ENV !== "test"
+  ? unstable_cache(readLegacyArticles, ["articles"], { revalidate: 300, tags: ["articles"] })
+  : readLegacyArticles;
 
 export async function GET() {
   try {
