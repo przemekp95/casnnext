@@ -45,6 +45,7 @@ services:
     volumes:
       - directus_uploads:/directus/uploads
       - ./directus/extensions/directus-extension-casn-field-guard:/directus/extensions/directus-extension-casn-field-guard:ro
+      - ./directus/extensions/directus-extension-casn-media:/directus/extensions/directus-extension-casn-media:ro
     command: ["node", "docker-entrypoint.cjs"]
     healthcheck:
       test:
