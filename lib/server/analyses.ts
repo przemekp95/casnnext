@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 import { executeRscQuery } from "../db.rsc";
 import { AnalysisSchema } from "../entities";
 import type { AnalysisEntity } from "../entities/Analysis";
-import type { AuthorEntity } from "../entities/Author";
+import type { AuthorEntity, AuthorNameFields } from "../entities/Author";
 import { AnalysisRow, AnalysisDetail } from "../../types/analysis";
 import { applyAuthorCanonicalOverrides } from "@/lib/server/author-overrides";
 import { createExcerpt, stripMarkdown } from "@/lib/searchUtils";
@@ -111,7 +111,7 @@ const mockAnalysisDetails: Record<string, AnalysisDetail> = {
 const ANALYSIS_LIST_CACHE_KEY = ["analyses:list"];
 const ANALYSIS_DETAIL_CACHE_KEY = ["analyses:detail"];
 const ANALYSIS_CACHE_TAGS = ["analyses", "articles", "authors"];
-type AnalysisAuthorProjection = Pick<AuthorEntity, "id" | "slug" | "name" | "img" | "bio">;
+type AnalysisAuthorProjection = Pick<AuthorEntity, "id" | "slug" | "name" | "displayName" | "img" | "bio"> & AuthorNameFields;
 type AnalysisWithAuthorProjection = Omit<AnalysisEntity, "author"> & {
   author?: AnalysisAuthorProjection | null;
 };
@@ -183,7 +183,8 @@ async function readAnalysisPage(limit: number, beforeId?: number) {
       .leftJoin("analysis.author", "author")
       .select([
         "analysis.id", "analysis.slug", "analysis.title", "analysis.publishedAt",
-        "author.id", "author.slug", "author.name",
+        "author.id", "author.slug", "author.name", "author.displayName",
+        "author.authorTitle", "author.firstName", "author.lastName", "author.titleAfterName",
       ])
       .where("analysis.publishedAt IS NOT NULL")
       .orderBy("analysis.id", "DESC")
@@ -199,6 +200,11 @@ async function readAnalysisPage(limit: number, beforeId?: number) {
       author_id: number | null;
       author_slug: string | null;
       author_name: string | null;
+      author_displayName: string | null;
+      author_authorTitle: string | null;
+      author_firstName: string | null;
+      author_lastName: string | null;
+      author_titleAfterName: string | null;
     }>();
     const items = rows.slice(0, limit).map((row) => ({
       id: String(row.analysis_id),
@@ -208,7 +214,15 @@ async function readAnalysisPage(limit: number, beforeId?: number) {
       author: row.author_id === null ? null : {
         id: String(row.author_id),
         slug: row.author_slug,
-        name: row.author_name,
+        name: applyAuthorCanonicalOverrides({
+          slug: row.author_slug,
+          name: row.author_displayName || row.author_name,
+        }, {
+          authorTitle: row.author_authorTitle,
+          firstName: row.author_firstName,
+          lastName: row.author_lastName,
+          titleAfterName: row.author_titleAfterName,
+        }).name,
       },
     }));
 
@@ -268,20 +282,15 @@ async function getAnalysesUncached(): Promise<AnalysisRow[]> {
         description: analysis.description ?? undefined,
         category: analysis.category ?? undefined,
         sourceHash: analysis.sourceHash ?? undefined,
-        author: analysis.author ? {
+        author: analysis.author ? applyAuthorCanonicalOverrides({
           id: String(analysis.author.id),
           slug: String(analysis.author.slug),
-          name: String(analysis.author.name),
+          name: analysis.author.displayName || analysis.author.name,
           img: analysis.author.img ?? null,
-        } : undefined,
+        }, analysis.author) : undefined,
       }));
 
-      return result.map((analysis) => ({
-        ...analysis,
-        author: analysis.author
-          ? applyAuthorCanonicalOverrides(analysis.author)
-          : undefined,
-      }));
+      return result;
     });
   } catch (error) {
     console.warn('Database not available for getAnalyses(), using mock data:', errorMessage(error));
@@ -338,10 +347,10 @@ async function getAnalysisBySlugUncached(slug: string): Promise<AnalysisDetail |
           ? applyAuthorCanonicalOverrides({
               id: String(author.id),
               slug: author.slug || undefined,
-              name: author.name || undefined,
+              name: author.displayName || author.name || undefined,
               img: author.img || undefined,
               bio: author.bio || undefined,
-            })
+            }, author)
           : undefined,
       };
     });

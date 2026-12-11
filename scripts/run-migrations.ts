@@ -10,6 +10,7 @@ import {
 } from '../lib/server/migration-policy';
 import { InitialSetup1736424470000 } from '../migrations/1736424470000-InitialSetup';
 import { AddCmsReadModel1736424470002 } from '../migrations/1736424470002-AddCmsReadModel';
+import { AddStructuredAuthorNames1736424470003 } from "../migrations/1736424470003-AddStructuredAuthorNames";
 
 const INITIAL_MIGRATION_NAME = 'InitialSetup1736424470000';
 
@@ -101,7 +102,7 @@ async function runMigrations() {
     migrationsRun: false,
     logging: false,
     entities: [AuthorSchema, AnalysisSchema, IssueCollectionSchema],
-    migrations: [InitialSetup1736424470000, AddCmsReadModel1736424470002],
+    migrations: [InitialSetup1736424470000, AddCmsReadModel1736424470002, AddStructuredAuthorNames1736424470003],
   });
 
   try {
