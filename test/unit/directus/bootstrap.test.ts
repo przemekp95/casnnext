@@ -42,6 +42,12 @@ function createDirectusFake(requests, { duplicatePath = "" } = {}) {
     if (parsed.pathname === "/auth/login") {
       return jsonResponse({ data: { access_token: "admin-token" } });
     }
+    if (parsed.pathname === "/fields/directus_files") {
+      const fieldCreates = requests.filter(
+        (request) => request.pathname === parsed.pathname && request.method === "POST",
+      );
+      return jsonResponse({ data: fieldCreates.map((request) => request.body) });
+    }
     if (parsed.pathname.startsWith("/collections/") || parsed.pathname.startsWith("/fields/")) {
       return jsonResponse({ data: {} });
     }
@@ -166,6 +172,23 @@ describe("Directus metadata bootstrap", () => {
     for (const field of ["authorTitle", "firstName", "lastName", "titleAfterName"]) {
       expect(fields).toContainEqual(expect.objectContaining({ pathname: `/fields/Author/${field}` }));
     }
+  });
+
+  it("creates an opt-in file publication switch with a private default", async () => {
+    const { runBootstrap } = await import("../../../directus/bootstrap.cjs");
+    const requests = [];
+    const { fetchImpl } = createDirectusFake(requests);
+    await runBootstrap({ env: REQUIRED_ENV, fetchImpl, sleep: async () => {} });
+    expect(requests).toContainEqual(expect.objectContaining({
+      method: "POST",
+      pathname: "/fields/directus_files",
+      body: expect.objectContaining({
+        field: "casn_public",
+        type: "boolean",
+        schema: expect.objectContaining({ default_value: false, is_nullable: false }),
+        meta: expect.objectContaining({ interface: "boolean" }),
+      }),
+    }));
   });
 
   it("is idempotent across two complete runs", async () => {

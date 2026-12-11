@@ -582,6 +582,7 @@ docker run --detach \
   --volume "$DIRECTUS_UPLOADS_VOLUME_NAME:/directus/uploads" \
   --volume "$DIRECTUS_EXTENSIONS_VOLUME_NAME:/directus/extensions" \
   --volume "$repository_root/directus/extensions/directus-extension-casn-field-guard:/directus/extensions/directus-extension-casn-field-guard:ro" \
+  --volume "$repository_root/directus/extensions/directus-extension-casn-media:/directus/extensions/directus-extension-casn-media:ro" \
   --entrypoint /directus/start.sh \
   "$DIRECTUS_IMAGE" >/dev/null
 
@@ -600,6 +601,10 @@ docker restart "$DIRECTUS_CONTAINER_NAME" >/dev/null
 resolve_directus_base_url
 wait_until "Directus ping and bootstrap marker after restart" directus_bootstrap_is_ready
 admin_token="$(login "$DIRECTUS_ADMIN_EMAIL" "$DIRECTUS_ADMIN_PASSWORD")"
+
+echo "Verifying opt-in public image access and withdrawal..."
+CASN_MEDIA_BASE_URL="$DIRECTUS_BASE_URL" CASN_MEDIA_ADMIN_TOKEN="$admin_token" \
+  node "$repository_root/scripts/ci/directus-smoke-media.mjs"
 
 echo "Verifying admin technical-field guard..."
 expect_technical_field_forbidden \
