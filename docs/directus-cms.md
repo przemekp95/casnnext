@@ -22,6 +22,26 @@ deployed or accepted by editors.
   accepts `x-revalidate-secret`, `x-directus-secret`, or Bearer authorization;
   `REVALIDATE_SECRET` takes precedence over `DIRECTUS_WEBHOOK_SECRET`.
 
+## Author names
+
+Editors enter `firstName` and `lastName` and, when applicable, `authorTitle`
+(e.g. `dr` or `adw.`) and `titleAfterName` (e.g. `LL.M.`). The public app
+formats the signature as `dr Jan Kowalski, LL.M.` and orders author cards by
+surname, given name and ID using Polish collation for the names.
+
+The old `name` and `displayName` columns retain their data for public reads of
+older author records. They are hidden on the Directus detail form, and existing
+API response keys still carry the rendered signature. If a legacy profile has
+no structured names, fill them in before relying on its label in Directus
+relation pickers.
+
+Apply the separately authorized TypeORM migration before using the updated
+Directus bootstrap. The migration adopts any of the four columns already
+created in Directus, leaves existing values and publication dates intact, and
+sets empty defaults for the two hidden inputs. Run the Directus bootstrap again
+once the migrated database is available. The application deployment does not
+perform either step automatically.
+
 ## Directus bootstrap, access, and readiness
 
 The pinned upstream image is:

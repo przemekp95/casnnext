@@ -192,13 +192,14 @@ async function getAuthorsUncached(): Promise<AuthorRow[]> {
         where: {
           publishedAt: Not(IsNull()),
         },
-        order: { name: 'ASC' },
-        select: ['id', 'slug', 'name', 'displayName', 'img', 'bio', 'sourceHash'],
+        select: [
+          'id', 'slug', 'name', 'displayName', 'img', 'bio', 'sourceHash',
+          'authorTitle', 'firstName', 'lastName', 'titleAfterName',
+        ],
       });
 
-      // Transform to UI-friendly format with explicit string conversion
-      return authors
-        .map(author => ({
+      const rows = authors.map((author) => {
+        const row = applyAuthorCanonicalOverrides({
           id: String(author.id),
           slug: String(author.slug),
           name: String(author.name),
@@ -206,12 +207,25 @@ async function getAuthorsUncached(): Promise<AuthorRow[]> {
           img: author.img ? String(author.img) : null,
           bio: author.bio ? String(author.bio) : null,
           sourceHash: author.sourceHash ? String(author.sourceHash) : undefined,
-        }))
-        .map(applyAuthorCanonicalOverrides);
+        }, author);
+        const legacyName = row.displayName || row.name;
+        const legacySurname = legacyName.split(',')[0].trim().replace(/\s+LL\.M\.$/iu, '')
+          .split(/\s+/u).at(-1) ?? '';
+        return {
+          row,
+          id: author.id,
+          surname: author.lastName?.trim() || legacySurname,
+          givenName: author.firstName?.trim() || legacyName,
+        };
+      });
+      const polish = new Intl.Collator('pl');
+      rows.sort((a, b) => polish.compare(a.surname, b.surname)
+        || polish.compare(a.givenName, b.givenName) || a.id - b.id);
+      return rows.map(({ row }) => row);
     });
   } catch (error) {
     console.warn('Database not available for getAuthors(), using mock data:', errorMessage(error));
-    return mockAuthors.map(applyAuthorCanonicalOverrides);
+    return mockAuthors.map((author) => applyAuthorCanonicalOverrides(author));
   }
 }
 
@@ -254,7 +268,7 @@ async function getAuthorBySlugUncached(slug: string): Promise<AuthorDetail | nul
         img: author.img || undefined,
         bio: author.bio || undefined,
         sourceHash: author.sourceHash || undefined,
-      });
+      }, author);
       return {
         author: normalizedAuthor,
         analyses: analyses.map(analysis => ({

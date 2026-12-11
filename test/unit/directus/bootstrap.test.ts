@@ -150,6 +150,24 @@ describe("Directus metadata bootstrap", () => {
     });
   });
 
+  it("offers structured author fields and hides the two legacy inputs", async () => {
+    const { runBootstrap } = await import("../../../directus/bootstrap.cjs");
+    const requests = [];
+    const { fetchImpl } = createDirectusFake(requests);
+    await runBootstrap({ env: REQUIRED_ENV, fetchImpl, sleep: async () => {} });
+
+    const fields = requests.filter(({ pathname }) => pathname.startsWith("/fields/Author/"));
+    for (const field of ["name", "displayName"]) {
+      expect(fields).toContainEqual(expect.objectContaining({
+        pathname: `/fields/Author/${field}`,
+        body: { meta: expect.objectContaining({ hidden: true, required: false }) },
+      }));
+    }
+    for (const field of ["authorTitle", "firstName", "lastName", "titleAfterName"]) {
+      expect(fields).toContainEqual(expect.objectContaining({ pathname: `/fields/Author/${field}` }));
+    }
+  });
+
   it("is idempotent across two complete runs", async () => {
     const { runBootstrap } = await import("../../../directus/bootstrap.cjs");
     const requests = [];
