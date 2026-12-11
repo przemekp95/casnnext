@@ -290,7 +290,7 @@ main() {
   authors_count="$(jq 'length' "$staging_directory/authors.json")"
   analyses_count="$(jq 'length' "$staging_directory/analyses.json")"
   sitemap_count="$(wc -l < "$staging_directory/sitemap.paths" | tr -d ' ')"
-  directus_representative_path="$(jq -sr '[.[] | .. | strings | select(startswith("/cms/assets/"))][0] // ""' \
+  directus_representative_path="$(jq -sr '[.[] | .. | strings | select(startswith("/cms/assets/") or startswith("/cms/casn-media/"))][0] // ""' \
     "$staging_directory/authors.json" "$staging_directory/analyses.json")"
   legacy_representative_path="$(jq -sr '[.[] | .. | strings | select(startswith("/cms/uploads/"))][0] // ""' \
     "$staging_directory/authors.json" "$staging_directory/analyses.json")"

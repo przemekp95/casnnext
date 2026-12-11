@@ -49,7 +49,7 @@ validate_inventory() {
     and (.media | (keys | sort) == ["directus","legacy"])
     and (.media.directus | (keys | sort) == ["files","representativeEvidence","representativePath"])
     and (.media.directus.files | count)
-    and (.media.directus.representativePath == null or (.media.directus.representativePath | type == "string" and startswith("/cms/assets/")))
+    and (.media.directus.representativePath == null or (.media.directus.representativePath | type == "string" and (startswith("/cms/assets/") or test("^/cms/casn-media/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"))))
     and (
       (.media.directus.files == 0 and .media.directus.representativePath == null and .media.directus.representativeEvidence == "empty-volume")
       or (.media.directus.files > 0 and .media.directus.representativePath != null and .media.directus.representativeEvidence == "public-api")
@@ -97,7 +97,7 @@ validate_manifest() {
       and (.files | count)
       and (.sha256 | lowercase_hash)
     ))
-    and (.media.directus.representativePath == null or (.media.directus.representativePath | type == "string" and startswith("/cms/assets/")))
+    and (.media.directus.representativePath == null or (.media.directus.representativePath | type == "string" and (startswith("/cms/assets/") or test("^/cms/casn-media/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"))))
     and (.media.legacy.representativePath == null or (.media.legacy.representativePath | type == "string" and startswith("/cms/uploads/")))
     and (
       (.media.directus.files == 0 and .media.directus.representativePath == null and .media.directus.representativeEvidence == "empty-volume")

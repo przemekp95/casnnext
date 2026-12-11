@@ -19,7 +19,7 @@ function invokeHook(
   const program = `
     import register from ${JSON.stringify(pathToFileURL(extensionEntrypoint).href)};
     const handlers = {};
-    register({ filter(name, handler) { handlers[name] = handler; } });
+    register({ filter(name, handler) { handlers[name] = handler; }, action() {}, init() {} });
     try {
       const result = await handlers[${JSON.stringify(event)}](
         ${JSON.stringify(payload)},

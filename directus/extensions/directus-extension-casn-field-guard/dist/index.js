@@ -1,3 +1,5 @@
+import { registerMediaEndpoint } from "./media.js";
+
 const MANAGED_COLLECTIONS = new Set(["Author", "Analysis", "IssueCollection"]);
 const TECHNICAL_FIELDS = ["strapiId", "sourceHash"];
 
@@ -38,9 +40,30 @@ export function guardTechnicalFields(payload, { collection }) {
   return payload;
 }
 
-function registerFieldGuard({ filter }) {
+function bindMediaPublication(payload, { keys }) {
+  const fields = { ...payload };
+  delete fields.casn_public_file;
+  if (!Object.hasOwn(fields, "casn_public")) return fields;
+
+  // A publication setting belongs to one file, never to the metadata copied from it.
+  const fileId = keys.length === 1 && fields.casn_public === true ? keys[0] : null;
+  return { ...fields, casn_public: fileId !== null, casn_public_file: fileId };
+}
+
+async function clearCopiedPublication({ key, payload }, { database }) {
+  if (!payload.casn_public) return;
+  await database("directus_files")
+    .where({ id: key, casn_public: true })
+    .whereNull("casn_public_file")
+    .update({ casn_public: false });
+}
+
+function registerFieldGuard({ filter, action, init }, context) {
   filter("items.create", guardTechnicalFields);
   filter("items.update", guardTechnicalFields);
+  filter("files.update", bindMediaPublication);
+  action("files.upload", clearCopiedPublication);
+  init("routes.custom.after", ({ app }) => registerMediaEndpoint(app, context));
 }
 
 export default registerFieldGuard;

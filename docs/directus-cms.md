@@ -103,15 +103,20 @@ author's image field or use it in an analysis. The file stays in Directus
 storage. The website serves the selected original JPEG, PNG, WebP, GIF or AVIF
 immediately. Disable the switch and save to withdraw public access.
 
-The switch defaults to off for new and existing files. It grants no permissions
+The switch defaults to off for new and existing files. A copy needs its own
+publication decision. An in-place replacement keeps the existing URL and its
+publication setting. Turn off the switch before replacing a file privately.
+The switch grants no permissions
 on the private `/cms/assets/` or file metadata APIs. Keep publication access
 limited to administrators who already manage the File Library.
 
-The `casn-media` endpoint must be loaded in the Directus container. For a
-rolling production stack, provision the Directus Compose mount and bootstrap
-from the same reviewed revision, then recreate only Directus. The app rollout
-does not recreate that service. Check the bootstrap marker and the public media
-route before changing any existing public image URLs.
+The existing Directus extension registers the `casn-media` route. For a
+rolling production stack, restart only Directus with the bootstrap and extension
+files from the same reviewed revision. The app rollout does not restart that
+service. If the Directus container was recreated, validate and gracefully reload
+Nginx after the bootstrap marker appears to resolve the container address again.
+Check `/cms/server/ping` and the public media route through the same origin before
+changing any existing public image URLs.
 
 ## Source-level smoke
 

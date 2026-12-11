@@ -20,8 +20,9 @@ async function adminRequest(method, path, body) {
   return (await response.json()).data;
 }
 
-async function upload(contents, name, type) {
+async function upload(contents, name, type, metadata = {}) {
   const form = new FormData();
+  for (const [field, value] of Object.entries(metadata)) form.set(field, String(value));
   form.set("file", new Blob([contents], { type }), name);
   return adminRequest("POST", "/files", form);
 }
@@ -51,6 +52,12 @@ assert.equal(head.status, 200);
 assert.equal(head.headers.get("content-length"), String(image.length));
 assert.equal(await head.text(), "");
 await expectHidden(unrelated.id);
+// Directus Save as Copy carries editable metadata into a new upload.
+const copy = await upload(image, "copy.png", "image/png", { casn_public: true });
+await expectHidden(copy.id);
+await adminRequest("PATCH", `/files/${copy.id}`, { casn_public: true });
+assert.equal((await fetch(mediaUrl(copy.id))).status, 200);
+
 assert.equal((await fetch(`${baseUrl}/assets/${photo.id}`)).status, 403);
 
 const text = await upload("editorial note", "smoke.txt", "text/plain");
