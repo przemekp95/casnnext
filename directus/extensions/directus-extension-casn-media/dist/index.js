@@ -3,7 +3,7 @@ import { pipeline } from "node:stream/promises";
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const IMAGE_TYPES = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"]);
 
-export default {
+const casnMedia = {
   id: "casn-media",
   handler(router, { database, getSchema, services }) {
     router.get("/:id", async (req, res, next) => {
@@ -34,3 +34,5 @@ export default {
     });
   },
 };
+
+export default casnMedia;
