@@ -78,7 +78,7 @@ done
 
 cat > "$fixture_directory/server.js" <<'JS'
 const http = require('node:http');
-const authors = [{ id: 1, slug: 'author-one', avatar: '/cms/assets/11111111-1111-4111-8111-111111111111' }, { id: 2, slug: 'author-two', avatar: null }];
+const authors = [{ id: 1, slug: 'author-one', avatar: '/cms/casn-media/11111111-1111-4111-8111-111111111111' }, { id: 2, slug: 'author-two', avatar: null }];
 const analyses = [{ id: 1, slug: 'analysis-one', legacyFile: '/cms/uploads/legacy.jpg' }, { id: 2, slug: 'analysis-two', legacyFile: null }];
 const sitemap = `<urlset>
 <url><loc>http://127.0.0.1/</loc></url>
@@ -163,10 +163,11 @@ CREATE TRIGGER SnapshotFixtureInsert AFTER INSERT ON SnapshotFixture FOR EACH RO
 CREATE PROCEDURE SnapshotFixtureCount() SELECT COUNT(*) FROM SnapshotFixture;
 CREATE EVENT SnapshotFixtureEvent ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 DAY DO INSERT INTO SnapshotFixtureAudit (fixture_id) VALUES (0);
 INSERT INTO SnapshotFixture (id, label) VALUES (1, 'first'), (2, 'second'), (3, 'third');
-INSERT INTO directus_files (id, storage, filename_disk, filename_download, title, type, filesize, uploaded_on)
-VALUES ('11111111-1111-4111-8111-111111111111', 'local', '11111111-1111-4111-8111-111111111111', 'author.jpg', 'Author', 'image/jpeg', 12, CURRENT_TIMESTAMP);
-INSERT INTO directus_permissions (collection, action, permissions, fields, policy)
-SELECT 'directus_files', 'read', '{}', '*', id FROM directus_policies WHERE name = '$t:public_label';
+ALTER TABLE directus_files
+  ADD casn_public BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD casn_public_file VARCHAR(36);
+INSERT INTO directus_files (id, storage, filename_disk, filename_download, title, type, filesize, uploaded_on, casn_public, casn_public_file)
+VALUES ('11111111-1111-4111-8111-111111111111', 'local', '11111111-1111-4111-8111-111111111111', 'author.jpg', 'Author', 'image/jpeg', 12, CURRENT_TIMESTAMP, TRUE, '11111111-1111-4111-8111-111111111111');
 SQL
 docker run --rm --mount "type=volume,src=$source_directus_volume,dst=/to" "$mysql_image" \
   sh -ec 'mkdir -p /to/nested; printf directus-one > /to/11111111-1111-4111-8111-111111111111; printf directus-two > /to/nested/two.png'
@@ -265,4 +266,6 @@ fi
 jq -e '.passed == true and .counts.database.views >= 1 and .counts.database.triggers >= 1
   and .counts.database.routines >= 1 and .counts.database.events >= 1
   and .counts.media.directus >= 2 and .counts.media.legacy == 3' "$report" >/dev/null || die
+curl -fsS "http://127.0.0.1:$http_port/cms/casn-media/11111111-1111-4111-8111-111111111111" \
+  | cmp - <(printf directus-one) || die
 printf 'snapshot roundtrip verified\n'

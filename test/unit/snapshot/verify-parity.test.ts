@@ -99,7 +99,7 @@ esac
 
 type Mismatch = "tables" | "database" | "public" | "media" | "network" | "environment" | "uuid" | "emptyMedia";
 
-function runVerifier(mismatch?: Mismatch) {
+function runVerifier(mismatch?: Mismatch, mediaPath = "/cms/assets/author-1.jpg") {
   const root = mkdtempSync(join(tmpdir(), "casn-parity-test-"));
   const fakeBin = join(root, "bin");
   mkdirSync(fakeBin);
@@ -111,7 +111,7 @@ function runVerifier(mismatch?: Mismatch) {
   const authors = Array.from({ length: 32 }, (_, index) => ({
     id: index + 1,
     slug: `author-${index + 1}`,
-    avatar: index === 0 && mismatch !== "emptyMedia" ? "/cms/assets/author-1.jpg" : null,
+    avatar: index === 0 && mismatch !== "emptyMedia" ? mediaPath : null,
     privateToken: index === 0 ? sentinel : undefined,
   }));
   const analyses = Array.from({ length: 39 }, (_, index) => ({
@@ -145,7 +145,7 @@ function runVerifier(mismatch?: Mismatch) {
     media: {
       directus: {
         files: mismatch === "emptyMedia" ? 0 : 2,
-        representativePath: mismatch === "emptyMedia" ? null : "/cms/assets/author-1.jpg",
+        representativePath: mismatch === "emptyMedia" ? null : mediaPath,
         representativeEvidence: mismatch === "emptyMedia" ? "empty-volume" : "public-api",
         sha256: sha256("directus-archive"),
       },
@@ -243,6 +243,16 @@ describe("candidate parity verifier", () => {
       }
     },
   );
+
+  it("accepts a CASN public media path as restored Directus media", () => {
+    const run = runVerifier(undefined, "/cms/casn-media/11111111-1111-4111-8111-111111111111");
+    try {
+      expect(run.result).toMatchObject({ status: 0, stderr: "" });
+      expect(readFileSync(run.report, "utf8")).toContain('"media": true');
+    } finally {
+      run.cleanup();
+    }
+  });
 
   it("accepts empty media inventories without inventing an asset request", () => {
     const run = runVerifier("emptyMedia");
