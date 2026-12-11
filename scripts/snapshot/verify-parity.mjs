@@ -153,8 +153,11 @@ function validateManifest(manifest) {
   if (!["tables", "views", "triggers", "routines", "events"].every((key) => count(manifest.database[key]))
       || !HASH_PATTERN.test(manifest.database.sha256) || !HASH_PATTERN.test(manifest.database.canonicalSha256)) fail();
   for (const key of ["directus", "legacy"]) {
-    const expectedPrefix = key === "directus" ? "/cms/assets/" : "/cms/uploads/";
     const representativePath = manifest.media?.[key]?.representativePath;
+    const validPath = typeof representativePath === "string" && (key === "directus"
+      ? representativePath.startsWith("/cms/assets/")
+        || /^\/cms\/casn-media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(representativePath)
+      : representativePath.startsWith("/cms/uploads/"));
     const evidence = manifest.media?.[key]?.representativeEvidence;
     const files = manifest.media?.[key]?.files;
     const validEvidence = key === "directus"
@@ -165,7 +168,7 @@ function validateManifest(manifest) {
         || (files > 0 && representativePath !== null && ["public-api", "volume-inventory"].includes(evidence)));
     if (!exactKeys(manifest.media?.[key], ["files", "representativeEvidence", "representativePath", "sha256"])
         || !count(manifest.media[key].files) || !HASH_PATTERN.test(manifest.media[key].sha256)
-        || (representativePath !== null && (typeof representativePath !== "string" || !representativePath.startsWith(expectedPrefix)))
+        || (representativePath !== null && !validPath)
         || !validEvidence) fail();
   }
   for (const key of ["authors", "analyses", "sitemap"]) {

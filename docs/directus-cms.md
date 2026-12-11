@@ -95,6 +95,29 @@ of `http://127.0.0.1:8055`; it is not a browser URL.
   `/cms/uploads/...`; `npm run check:cms-mdx-media` rejects new raw
   `/uploads/...` paths in repository MDX files.
 
+### Publish an image from the File Library
+
+A Directus administrator can open a file, enable **Publikuj na CASN.pl**, and
+save. Its public path is `/cms/casn-media/<file ID>`. Paste this path into an
+author's image field or use it in an analysis. The file stays in Directus
+storage. The website serves the selected original JPEG, PNG, WebP, GIF or AVIF
+immediately. Disable the switch and save to withdraw public access.
+
+The switch defaults to off for new and existing files. A copy needs its own
+publication decision. An in-place replacement keeps the existing URL and its
+publication setting. Turn off the switch before replacing a file privately.
+The switch grants no permissions
+on the private `/cms/assets/` or file metadata APIs. Keep publication access
+limited to administrators who already manage the File Library.
+
+The existing Directus extension registers the `casn-media` route. For a
+rolling production stack, restart only Directus with the bootstrap and extension
+files from the same reviewed revision. The app rollout does not restart that
+service. If the Directus container was recreated, validate and gracefully reload
+Nginx after the bootstrap marker appears to resolve the container address again.
+Check `/cms/server/ping` and the public media route through the same origin before
+changing any existing public image URLs.
+
 ## Source-level smoke
 
 Run the repository's disposable topology smoke (Docker is required):
