@@ -10,14 +10,13 @@ describe('ArticleLayout', () => {
     expect(within(screen.getByRole('article')).getByText('Treść artykułu')).toBeInTheDocument();
   });
 
-  it('renders supplied lead, author, and date metadata', () => {
+  it('renders supplied author and date metadata', () => {
     render(
-      <ArticleLayout title="X" lead="Lead tekst" author="Jan" date="26 sierpnia 2026">
+      <ArticleLayout title="X" author="Jan" date="26 sierpnia 2026">
         Treść artykułu
       </ArticleLayout>,
     );
 
-    expect(screen.getByText('Lead tekst')).toBeInTheDocument();
     expect(screen.getByText('Autor:')).toBeInTheDocument();
     expect(screen.getByText('Jan')).toBeInTheDocument();
     expect(screen.getByText('Data:')).toBeInTheDocument();

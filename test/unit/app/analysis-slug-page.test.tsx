@@ -24,33 +24,6 @@ jest.mock('next/script', () => ({
   default: () => null,
 }));
 
-jest.mock('@/components/ArticleLayout', () => ({
-  __esModule: true,
-  default: ({
-    children,
-    title,
-    author,
-    lead,
-    date,
-  }: {
-    children: ReactNode;
-    title?: string;
-    author?: string;
-    lead?: string;
-    date?: string;
-  }) => (
-    <article
-      data-testid="article-layout"
-      data-title={title}
-      data-author={author}
-      data-lead={lead}
-      data-date={date}
-    >
-      {children}
-    </article>
-  ),
-}));
-
 jest.mock('@/components/mdx/MDXContent', () => ({
   __esModule: true,
   default: ({ source }: { source: string }) => <div data-testid="mdx-source">{source}</div>,
@@ -227,6 +200,7 @@ Treść wpisu.`,
         category: 'geo',
         author: {
           name: 'Anna Autor',
+          slug: 'anna',
           bio: 'Bio autorki',
         },
         contentMdx: `---
@@ -243,11 +217,31 @@ date: 2026-03-04
     const jsx = await Page({ params: Promise.resolve({ slug: 'test' }) });
     render(jsx as ReactNode);
 
-    expect(screen.getByTestId('article-layout')).toHaveAttribute('data-title', 'Artykuł Baza tytułu');
-    expect(screen.getByTestId('article-layout')).toHaveAttribute('data-lead', 'Lead Anna Autor');
-    expect(screen.getByTestId('article-layout')).toHaveAttribute('data-author', 'Anna Autor');
-    expect(screen.getByTestId('article-layout').getAttribute('data-date')).toContain('2026');
+    const title = 'Artykuł Baza tytułu';
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    expect(screen.getByRole('article').firstElementChild).toBe(
+      screen.getByRole('heading', { level: 2, name: title }),
+    );
+    expect(screen.queryByText('Lead Anna Autor')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nawigacja:')).not.toBeInTheDocument();
+    expect(screen.queryByText('Autor artykułu:')).not.toBeInTheDocument();
+    const author = screen.getByRole('link', { name: 'Anna Autor' });
+    expect(author).toHaveAttribute('href', '/autor/anna');
+    expect(author.closest('p')).toHaveTextContent('2026');
     expect(screen.getByTestId('mdx-source')).toHaveTextContent('/cms/uploads/cms.png');
     expect(mockedNormalizeCmsMdxMediaPaths).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2025-12-11', 'Wstęp'],
+    ['2026-12-11', '# Analiza testowa\n\nWstęp'],
+  ])('preserves the existing body for %s without adding a title', async (date, contentMdx) => {
+    mockedGetAnalysisBySlug.mockResolvedValueOnce(
+      createAnalysisDetail({ date, contentMdx, author: { name: 'Jan' } }),
+    );
+    render(await Page({ params: Promise.resolve({ slug: 'test' }) }) as ReactNode);
+    expect(screen.getByRole('article').firstElementChild).toBe(screen.getByTestId('mdx-source'));
+    expect(screen.queryByRole('link', { name: 'Jan' })).not.toBeInTheDocument();
+    expect(screen.getByText('Jan')).toBeVisible();
   });
 });
