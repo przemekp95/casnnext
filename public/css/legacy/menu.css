@@ -235,10 +235,16 @@
     background: #fff;
 }
 
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    #topnav .navigation-menu > li > a {
+        font-size: 16px;
+        margin-inline: 7px;
+    }
+}
+
 @media (min-width: 992px) {
     #topnav .navigation-menu > li > a {
-        padding-top: 26px;
-        padding-bottom: 26px;
+        padding-block: 21px;
         transition: all 0.5s;
     }
     #topnav .navigation-menu > a.btn-custom {
