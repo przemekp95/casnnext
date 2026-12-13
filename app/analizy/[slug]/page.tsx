@@ -43,7 +43,6 @@ type AnalysisPageData = {
   slug: string;
   title: string;
   description: string;
-  lead?: string;
   authorName?: string;
   authorSlug?: string;
   dateValue?: string;
@@ -214,7 +213,6 @@ async function loadAnalysisData(slug: string, requireContent: boolean): Promise<
     slug,
     title,
     description,
-    lead,
     authorName,
     authorSlug: analysis.author?.slug,
     dateValue,
@@ -334,6 +332,9 @@ export default async function Page({ params }: PageProps) {
   const relatedEntries = related?.related ?? [];
   const authorProfileHref = article.authorSlug ? `/autor/${article.authorSlug}` : null;
 
+  const openingHeading = article.content.trimStart().match(/^#{1,2}\s+(.+)/)?.[1].trim();
+  const showBodyTitle = article.dateIso?.startsWith("2026-") && openingHeading !== article.title;
+
   const publishedDate = article.dateIso || new Date().toISOString();
 
   // Generate structured data
@@ -404,26 +405,20 @@ export default async function Page({ params }: PageProps) {
       <ArticleLayout
         title={article.title || "Artykuł"}
         date={article.dateValue}
-        author={article.authorName}
-        lead={article.lead}
+        author={
+          authorProfileHref && article.authorName ? (
+            <Link href={authorProfileHref} className="text-white" style={{ textDecoration: "underline" }}>
+              {article.authorName}
+            </Link>
+          ) : article.authorName
+        }
         breadcrumbs={[
           { label: "Strona główna", href: "/" },
           { label: "Analizy", href: "/analizy" },
           { label: article.title ?? slug, active: true },
         ]}
       >
-        <div className="analysis-internal-links mb-4">
-          <p className="mb-2">
-            <strong>Nawigacja:</strong>{" "}
-            <Link href="/analizy">Wróć do wszystkich analiz</Link>
-          </p>
-          {authorProfileHref && article.authorName ? (
-            <p className="mb-0">
-              <strong>Autor artykułu:</strong>{" "}
-              <Link href={authorProfileHref}>{article.authorName}</Link>
-            </p>
-          ) : null}
-        </div>
+        {showBodyTitle && <h2>{article.title}</h2>}
         <MDXContent source={article.content} />
         {relatedEntries.length > 0 ? (
           <section className="mt-5 pt-4 border-top" aria-label="Powiązane analizy">
