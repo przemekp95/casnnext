@@ -145,7 +145,7 @@ jobs:
 
       - name: Log in to the candidate image registry
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -568,7 +568,7 @@ jobs:
 
       - name: Log in to Container Registry (PAT)
         if: github.event_name != 'pull_request' && env.GHCR_TOKEN != ''
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -576,7 +576,7 @@ jobs:
 
       - name: Log in to Container Registry (GITHUB_TOKEN fallback)
         if: github.event_name != 'pull_request' && env.GHCR_TOKEN == ''
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -704,7 +704,7 @@ jobs:
           persist-credentials: false
 
       - name: Log in to the release registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
