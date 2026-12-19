@@ -148,3 +148,23 @@ runs:
           cd "$DEPLOY_PATH"
           HEALTH_CHECK_ATTEMPTS=5 HEALTH_CHECK_INTERVAL_SECONDS=2 \
             scripts/deploy/verify-health.sh "$APP_REVISION" proxy
+
+    - name: Retain the verified pair for subsequent main releases
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != '' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$APP_REVISION" = "$GITHUB_SHA"
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        jq -n --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+          '{run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,revision:env.APP_REVISION,tree:$tree,app:env.APP_IMAGE,nginx:env.NGINX_IMAGE}' \
+          > "$RUNNER_TEMP/deployed.json"
+
+    - name: Upload verified deployment receipt
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.DEPLOY_OPERATION == 'deploy' && env.DEPLOY_HOST != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: casn-deployed-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/deployed.json
+        if-no-files-found: error
+        retention-days: 30
