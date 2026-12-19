@@ -513,9 +513,15 @@ while IFS= read -r -d '' workflow; do
   workflow_name="${relative_workflow#.github/workflows/}"
   [[ "$workflow_name" == */* ]] && continue
   case "$workflow_name" in
+    shared-ci.yml)
+      # Only the reviewed read-only policy caller may run independently.
+      [[ "$(sha256sum "$root/$relative_workflow" | cut -d ' ' -f 1)" == 'c69cb00dd4ce308c4ac04cff55bc8221c604bd70cd58d53296fb466dadec6c52' ]] \
+        || fail 'ungated-workflow-exception'
+      continue
+      ;;
     pr-main-timing.yml)
       # Read-only reporting runs after CI/CD completes and cannot publish or deploy.
-      [[ "$(sha256sum "$root/$relative_workflow" | cut -d ' ' -f 1)" == 'd0a940a592ef83261b4419769a0a5d2dfcc6547f3601c73d692d111a6e60a27e' ]] \
+      [[ "$(sha256sum "$root/$relative_workflow" | cut -d ' ' -f 1)" == '97934ede3277acee684fa32100dc6f916b1e88299bb837b7622a72d476ae7fe0' ]] \
         || fail 'ungated-workflow-exception'
       continue
       ;;

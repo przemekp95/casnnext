@@ -23,3 +23,8 @@ updates:
       - dependency-name: "eslint-config-next"
         update-types:
           - "version-update:semver-major"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
