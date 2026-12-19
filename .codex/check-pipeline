@@ -2,4 +2,4 @@
 set -eu
 actionlint -shellcheck= .github/workflows/*.yml
 python3 -B .codex/check-adrs.py
-node --test scripts/ci/pr-main-timing.test.mjs
+node --test scripts/ci/pr-main-timing.test.mjs scripts/ci/image-reuse.test.mjs
