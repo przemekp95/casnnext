@@ -185,7 +185,7 @@ export default function Footer() {
                 <p className="mb-0">
                   Maintenance By{' '}
                   <a
-                    href="https://pietrzakprzemyslaw.pl/"
+                    href="https://it.ppsolutions.com.pl/"
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ color: 'inherit', textDecoration: 'none' }}
