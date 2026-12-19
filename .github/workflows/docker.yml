@@ -121,6 +121,7 @@ jobs:
     needs: [quality, impact]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       packages: write
     steps:
@@ -150,13 +151,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Resolve verified base deployment
+        id: reuse
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          IMAGES: ${{ needs.impact.outputs.images }}
+        run: node scripts/ci/image-reuse.mjs prepare
+
       - name: Build candidate app
         id: app-pr
         if: github.event_name == 'pull_request'
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: ${{ steps.reuse.outputs.app_file || './Dockerfile' }}
           push: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main' }}
           tags: ghcr.io/${{ github.repository }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: |
@@ -169,12 +179,20 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile.nginx
+          file: ${{ steps.reuse.outputs.nginx_file || './Dockerfile.nginx' }}
           push: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main' }}
           tags: ghcr.io/${{ github.repository_owner }}/casn-nginx:candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             io.casn.git-tree=${{ steps.tree.outputs.tree }}
+
+      - name: Verify reused image layers and provenance
+        if: steps.reuse.outputs.evidence != ''
+        env:
+          EVIDENCE: ${{ steps.reuse.outputs.evidence }}
+          APP_DIGEST: ${{ steps.app-pr.outputs.digest }}
+          NGINX_DIGEST: ${{ steps.nginx-pr.outputs.digest }}
+        run: node scripts/ci/image-reuse.mjs verify
 
       - name: Smoke-test selected Nginx candidate
         if: github.event_name == 'pull_request' && contains(needs.impact.outputs.images, '"nginx"')
@@ -530,11 +548,12 @@ jobs:
 
   build-and-push:
     runs-on: ubuntu-latest
-    needs: [quality, test, coverage, directus-smoke, snapshot-roundtrip, dependency-audit, pr-images]
+    needs: [quality, test, coverage, directus-smoke, snapshot-roundtrip, dependency-audit, pr-images, impact]
     outputs:
       app_digest: ${{ steps.app-main.outputs.digest }}
       nginx_digest: ${{ steps.nginx-main.outputs.digest }}
     permissions:
+      actions: read
       contents: read
       packages: write
     env:
@@ -543,6 +562,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: Log in to Container Registry (PAT)
         if: github.event_name != 'pull_request' && env.GHCR_TOKEN != ''
@@ -559,6 +581,15 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve verified base deployment
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.before }}
+          IMAGES: ${{ needs.impact.outputs.images }}
+        run: node scripts/ci/image-reuse.mjs prepare
 
       - name: Extract app metadata (main/tag)
         id: meta-app-main
@@ -612,7 +643,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: ${{ steps.reuse.outputs.app_file || './Dockerfile' }}
           push: true
           tags: ${{ steps.meta-app-main.outputs.tags }}
           labels: ${{ steps.meta-app-main.outputs.labels }}
@@ -633,7 +664,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile.nginx
+          file: ${{ steps.reuse.outputs.nginx_file || './Dockerfile.nginx' }}
           push: true
           tags: ${{ steps.meta-nginx-main.outputs.tags }}
           labels: ${{ steps.meta-nginx-main.outputs.labels }}
@@ -648,6 +679,13 @@ jobs:
           tags: ${{ steps.meta-nginx-dev.outputs.tags }}
           labels: ${{ steps.meta-nginx-dev.outputs.labels }}
 
+      - name: Verify reused image layers and provenance
+        if: steps.reuse.outputs.evidence != ''
+        env:
+          EVIDENCE: ${{ steps.reuse.outputs.evidence }}
+          APP_DIGEST: ${{ steps.app-main.outputs.digest }}
+          NGINX_DIGEST: ${{ steps.nginx-main.outputs.digest }}
+        run: node scripts/ci/image-reuse.mjs verify
 
   promote-pr-images:
     needs: [quality, release-candidate]

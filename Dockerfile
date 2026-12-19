@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.19
 # Use Node.js 22 LTS (latest LTS for better performance and security)
 FROM node:22-alpine AS base
 
@@ -21,7 +22,7 @@ RUN if [ -f package-lock.json ]; then \
     fi
 
 # Copy source code
-COPY . .
+COPY --exclude=nginx.conf . .
 
 # Next.js collects completely anonymous telemetry data about general usage.
 # Learn more here: https://nextjs.org/telemetry

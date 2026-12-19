@@ -24,6 +24,25 @@ deployment, published artifact, reachable service, or production acceptance.
 It has no deployment job. Its release text must not be treated as runtime or
 production evidence.
 
+### Reusing verified image layers
+
+For same-repository main PRs and the full main push path, the impact plan and
+the actual no-renames Git diff must both permit reuse. Changes only to
+`nginx.conf` can reuse app layers because the app Dockerfile excludes that
+file. Mapped app changes can reuse Nginx layers. Shared, unknown and ambiguous
+inputs require rebuilding. Dev, tag, fork and manual builds keep their full
+build behavior.
+
+After SSH deployment and a successful health check, the main workflow retains
+the exact pair of deployed digests, commit, Git tree and run attempt for 30
+days. Missing, stale or inaccessible evidence leads to a full build, including
+the first rollout. Reuse starts from the digest in the successful base
+revision receipt. A metadata-only wrapper records `io.casn.parent-digest`
+and retains the original `io.casn.source-revision` across releases. The OCI
+revision identifies the release or candidate. A different filesystem layer
+list blocks promotion. The candidate manifest still contains both digests
+and promotion and rollback continue to operate on a pair.
+
 ## Manual deployment workflow
 
 `.github/workflows/deploy.yml` runs only through `workflow_dispatch`. Its
