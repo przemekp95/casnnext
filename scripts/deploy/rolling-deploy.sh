@@ -85,7 +85,7 @@ primary_network="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$cms")"
 [[ "$primary_network" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
 docker inspect -f '{{json .NetworkSettings.Networks}}' "$proxy" | jq -e --arg net "$primary_network" '.[$net].IPAddress | length > 0' >/dev/null
 compose=(docker compose --project-name "$compose_project" --env-file .env -f "$compose_file")
-for container in "$proxy" "$cms" "$legacy"; do
+for container in "$proxy" "$cms"; do
   [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$container")" == "$compose_project" ]]
 done
 HEALTH_CHECK_ATTEMPTS=2 HEALTH_CHECK_INTERVAL_SECONDS=1 "$HEALTH_VERIFIER" "$previous_revision" proxy
@@ -97,6 +97,10 @@ case "$previous_app" in
   casn-app-slot-b) candidate=casn-app-slot-a ;;
   *) echo 'Unrecognized serving application slot.' >&2; exit 1 ;;
 esac
+if [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}' "$previous_app")" != "$compose_project/app" ]]; then
+  echo 'Serving application is missing or owned by a different service.' >&2
+  exit 1
+fi
 
 docker pull "$APP_IMAGE" & app_pull=$!
 docker pull "$NGINX_IMAGE" & nginx_pull=$!
