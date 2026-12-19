@@ -217,7 +217,7 @@ jobs:
 
       - name: Retain candidate manifest
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: casn-release-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release.json
@@ -312,7 +312,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-results-${{ github.run_id }}
@@ -512,7 +512,7 @@ jobs:
           RUN_LIVE_TESTS: "1"
 
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results-${{ github.run_id }}
