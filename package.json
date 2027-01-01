@@ -55,7 +55,7 @@
     "bcrypt": "^6.0.0",
     "gray-matter": "^4.0.3",
     "mdx": "^0.3.1",
-    "mysql2": "^3.18.2",
+    "mysql2": "3.25.0",
     "next": "16.4.6",
     "next-auth": "4.24.15",
     "next-mdx-remote": "^6.0.0",
@@ -112,6 +112,9 @@
     },
     "gray-matter": {
       "js-yaml": "3.15.3"
+    },
+    "@types/jsdom": {
+      "parse5": "8.1.1"
     }
   },
   "allowScripts": {

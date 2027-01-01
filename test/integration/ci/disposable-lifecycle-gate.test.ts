@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { lookupProcess } from '@/scripts/ci/disposable-lifecycle/proc';
 import { removeOwnedRoot } from '@/scripts/ci/disposable-lifecycle/owned-root';
 import {
+  type OwnedProcess,
   finishGatedProcess,
   releaseGatedProcess,
   spawnGatedProcess,
@@ -270,38 +271,46 @@ test.each(['absent', 'unknown'] as const)(
   15_000,
 );
 
+async function expectGateExpiryWithoutSignals(
+  checkRelease: (owned: OwnedProcess) => Promise<void>,
+): Promise<void> {
+  const fixtureGroupSignals: Array<
+    Readonly<{ processGroupId: number; signal: NodeJS.Signals }>
+  > = [];
+  await withOwnedFixture(async (fixture) => {
+    const root = fixture.createRoot();
+    const signals: Array<Readonly<{ pid: number; signal: NodeJS.Signals }>> = [];
+    const owned = await spawnGatedProcess(
+      { root, command: process.execPath, args: ['-e', 'process.exit(0)'], env: {} },
+      fixtureDependencies(fixture, {
+        signal: (pid, signal) => {
+          signals.push({ pid, signal });
+        },
+      }),
+    );
+
+    await checkRelease(owned);
+    expect(fixture.latestChild().child.exitCode).toBe(124);
+    expect(signals).toEqual([]);
+  }, {
+    groupSignal: (processGroupId, signal) => {
+      fixtureGroupSignals.push({ processGroupId, signal });
+      process.kill(-processGroupId, signal);
+    },
+  });
+  expect(fixtureGroupSignals).toEqual([]);
+}
+
 test(
   'reaps a gate that has already self-expired before release without signaling',
   async () => {
-    const fixtureGroupSignals: Array<
-      Readonly<{ processGroupId: number; signal: NodeJS.Signals }>
-    > = [];
-    await withOwnedFixture(async (fixture) => {
-      const root = fixture.createRoot();
-      const signals: Array<Readonly<{ pid: number; signal: NodeJS.Signals }>> = [];
-      const owned = await spawnGatedProcess(
-        { root, command: process.execPath, args: ['-e', 'process.exit(0)'], env: {} },
-        fixtureDependencies(fixture, {
-          signal: (pid, signal) => {
-            signals.push({ pid, signal });
-          },
-        }),
-      );
-
+    await expectGateExpiryWithoutSignals(async (owned) => {
       await new Promise((resolve) => setTimeout(resolve, 2_250));
       await expect(releaseGatedProcess(owned)).rejects.toMatchObject({
         exitCode: 70,
         message: expect.stringContaining('self-expired and was reaped'),
       });
-      expect(fixture.latestChild().child.exitCode).toBe(124);
-      expect(signals).toEqual([]);
-    }, {
-      groupSignal: (processGroupId, signal) => {
-        fixtureGroupSignals.push({ processGroupId, signal });
-        process.kill(-processGroupId, signal);
-      },
     });
-    expect(fixtureGroupSignals).toEqual([]);
   },
   15_000,
 );
@@ -309,20 +318,7 @@ test(
 test(
   'retains cleanup failure when a disconnected release channel prevents registered close',
   async () => {
-    const fixtureGroupSignals: Array<
-      Readonly<{ processGroupId: number; signal: NodeJS.Signals }>
-    > = [];
-    await withOwnedFixture(async (fixture) => {
-      const root = fixture.createRoot();
-      const signals: Array<Readonly<{ pid: number; signal: NodeJS.Signals }>> = [];
-      const owned = await spawnGatedProcess(
-        { root, command: process.execPath, args: ['-e', 'process.exit(0)'], env: {} },
-        fixtureDependencies(fixture, {
-          signal: (pid, signal) => {
-            signals.push({ pid, signal });
-          },
-        }),
-      );
+    await expectGateExpiryWithoutSignals(async (owned) => {
       owned.child.disconnect();
 
       let releaseFailure: unknown;
@@ -336,16 +332,8 @@ test(
       if (!(releaseFailure instanceof Error)) {
         throw new Error('release failure was not an Error');
       }
-      expect(fixture.latestChild().child.exitCode).toBe(124);
       expect(releaseFailure.message).toContain('retained cleanup failure');
-      expect(signals).toEqual([]);
-    }, {
-      groupSignal: (processGroupId, signal) => {
-        fixtureGroupSignals.push({ processGroupId, signal });
-        process.kill(-processGroupId, signal);
-      },
     });
-    expect(fixtureGroupSignals).toEqual([]);
   },
   15_000,
 );
