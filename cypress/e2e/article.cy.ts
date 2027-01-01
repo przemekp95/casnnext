@@ -11,12 +11,20 @@ describe('Artykuł i 404', () => {
     cy.request(`/analizy/${existingSlug}`).its('status').should('eq', 200);
   });
 
+  it('API: zwraca analizę o podanym slugu', () => {
+    cy.request('/api/analyses/wot-balcerowski').then(({ status, body }) => {
+      expect(status).to.eq(200);
+      expect(body.slug).to.eq('wot-balcerowski');
+    });
+  });
+
   it('API: nieistniejący artykuł zwraca HTTP 404', () => {
     cy.request({
-      url: '/api/articles/nieistniejacy-slug-xyz',
+      url: '/api/analyses/nieistniejacy-slug-xyz',
       failOnStatusCode: false,
-    })
-      .its('status')
-      .should('eq', 404);
+    }).then(({ status, body }) => {
+      expect(status).to.eq(404);
+      expect(body).to.deep.equal({ error: 'Analysis not found' });
+    });
   });
 });
