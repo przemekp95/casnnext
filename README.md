@@ -146,7 +146,9 @@ local comparison with `origin/main`, including selected checks and images. Pass
 integration tests, Cypress with the disposable MySQL-backed app, or encrypted
 snapshot recovery according to that plan. Live integration against the
 disposable app is also available as `integration-live`. Cypress requires Docker
-and an installed Cypress binary. Snapshot recovery requires `age`. Run these
+and an installed Cypress binary. Snapshot recovery requires `age`, Python 3, `ip` (iproute2) and local Docker
+on Linux. The round trip selects three /28 bridge networks in an unused /24
+within 10.0.0.0/8 after checking host routes and Docker networks. Run these
 presets in a development checkout using local settings.
 
 `full` runs the canonical `./.codex/verify` policy and content gate. `content`

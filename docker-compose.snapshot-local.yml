@@ -125,4 +125,10 @@ volumes:
 networks:
   casn_snapshot_internal:
     internal: true
+    ipam:
+      config:
+        - subnet: "${CASN_SNAPSHOT_INTERNAL_SUBNET:-}"
   casn_snapshot_loopback:
+    ipam:
+      config:
+        - subnet: "${CASN_SNAPSHOT_LOOPBACK_SUBNET:-}"
