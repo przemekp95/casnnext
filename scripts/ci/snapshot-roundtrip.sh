@@ -12,9 +12,13 @@ readonly directus_image='directus/directus:12.3.1@sha256:8978edf633ae28aa31464bb
 readonly fixture_revision='cccccccccccccccccccccccccccccccccccccccc'
 
 die() { printf 'snapshot roundtrip failed\n' >&2; exit 1; }
-for command_name in age-keygen curl docker jq node sha256sum; do
+for command_name in age-keygen curl docker ip jq node python3 sha256sum; do
   command -v "$command_name" >/dev/null 2>&1 || die
 done
+
+# Only the local daemon shares the routes checked by the subnet selector.
+docker_host="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
+[[ "$docker_host" == unix://* ]] || die
 
 nonce="${SNAPSHOT_SMOKE_NONCE:-manual$$}"
 [[ "$nonce" =~ ^[a-zA-Z0-9]{1,32}$ ]] || die
@@ -38,6 +42,7 @@ fixture_directory="$temporary_directory/fixture"
 mkdir "$output_directory" "$handoff_directory" "$fixture_directory"
 chmod 700 "$output_directory" "$handoff_directory" "$fixture_directory"
 
+source_network_id=''
 candidate_project=''
 http_pid=''
 app_image=''
@@ -55,9 +60,11 @@ cleanup() {
       --env-file "$temporary_directory/local.env" --file "$compose_file" \
       down --volumes --remove-orphans >/dev/null 2>&1
   fi
-  docker rm -f "$source_nginx" "$source_directus" "$source_mysql" >/dev/null 2>&1
-  docker volume rm "$source_directus_volume" "$source_legacy_volume" >/dev/null 2>&1
-  docker network rm "$source_network" >/dev/null 2>&1
+  if [[ -n "$source_network_id" ]]; then
+    docker rm -f "$source_nginx" "$source_directus" "$source_mysql" >/dev/null 2>&1
+    docker volume rm "$source_directus_volume" "$source_legacy_volume" >/dev/null 2>&1
+    docker network rm "$source_network_id" >/dev/null 2>&1
+  fi
   [[ -z "$app_image" ]] || docker image rm "$app_image" >/dev/null 2>&1
   [[ -z "$nginx_image" ]] || docker image rm "$nginx_image" >/dev/null 2>&1
   case "$temporary_directory" in
@@ -114,8 +121,12 @@ app_image="$(<"$temporary_directory/app.image")"
 nginx_image="$(<"$temporary_directory/nginx.image")"
 [[ "$app_image" =~ ^sha256:[0-9a-f]{64}$ && "$nginx_image" =~ ^sha256:[0-9a-f]{64}$ ]] || die
 
-docker network create --label "com.docker.compose.project=$source_project" \
-  --label com.docker.compose.network=default "$source_network" >/dev/null
+subnets="$(python3 "$repository_root/scripts/ci/snapshot-subnets.py")"
+read -r source_subnet internal_subnet loopback_subnet <<< "$subnets"
+export CASN_SNAPSHOT_INTERNAL_SUBNET="$internal_subnet"
+export CASN_SNAPSHOT_LOOPBACK_SUBNET="$loopback_subnet"
+source_network_id="$(docker network create --subnet "$source_subnet" --label "com.docker.compose.project=$source_project" \
+  --label com.docker.compose.network=default "$source_network")"
 docker volume create --label "com.docker.compose.project=$source_project" \
   --label com.docker.compose.volume=directus_uploads "$source_directus_volume" >/dev/null
 docker volume create --label "com.docker.compose.project=$source_project" \
