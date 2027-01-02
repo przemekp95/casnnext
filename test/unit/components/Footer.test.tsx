@@ -1,7 +1,20 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import Footer from '@/components/Footer';
 
 describe('Footer', () => {
+  it("updates the CASN year at the Polish new year without changing the theme credit", () => {
+    jest.useFakeTimers({ now: new Date("2027-12-31T22:59:30Z") });
+    try {
+      render(<Footer />);
+      expect(screen.getByText("© 2027 CASN")).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(60_000); });
+      expect(screen.getByText("© 2028 CASN")).toBeInTheDocument();
+      expect(screen.getByText("2019 © Kevix. Design By Zoyothemes.")).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('renders the organization and social destinations', () => {
     render(<Footer />);
 
