@@ -17,6 +17,7 @@ describe('Footer', () => {
   it('renders the organization and social destinations', () => {
     render(<Footer />);
     expect(screen.queryByText(/Kevix|Zoyothemes/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Maintenance i modernizacja:")).toHaveTextContent("Maintenance i modernizacja: PP Solutions Przemysław Pietrzak");
     expect(screen.getByRole("link", { name: /PP Solutions/ })).toHaveAttribute("href", "https://it.ppsolutions.com.pl/");
 
     expect(screen.getByRole('link', { name: 'Centrum Analiz Służby Niepodległej CASN logo' })).toHaveAttribute('href', '/');

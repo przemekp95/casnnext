@@ -184,7 +184,7 @@ export default function Footer() {
               </div>
               <div className="mt-2 text-end">
                 <p className="mb-0">
-                  Maintenance By{' '}
+                  Maintenance i modernizacja:{' '}
                   <a
                     href="https://it.ppsolutions.com.pl/"
                     target="_blank"
