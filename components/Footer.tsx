@@ -183,7 +183,6 @@ export default function Footer() {
                 </p>
               </div>
               <div className="mt-2 text-end">
-                <p className="mb-0">2019 © Kevix. Design By Zoyothemes.</p>
                 <p className="mb-0">
                   Maintenance By{' '}
                   <a
