@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import FooterCopyright from "./FooterCopyright";
 
 export default function Footer() {
   return (
@@ -169,6 +170,7 @@ export default function Footer() {
           <div className="col-lg-12">
             <div className="text-white-50 d-flex justify-content-between flex-wrap">
               <div className="mt-2">
+                <FooterCopyright renderedAt={new Date().getTime()} />
                 <p className="mb-0">
                   <a
                     href="https://sluzbaniepodleglej.pl/wp-content/uploads/2023/05/FSN_daneosobowe.pdf"
